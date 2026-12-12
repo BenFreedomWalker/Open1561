@@ -20,7 +20,7 @@
 
 #include "arts7/node.h"
 
-#include <guiddef.h>
+#include "core/guid.h"
 
 #include <eax.h>
 
