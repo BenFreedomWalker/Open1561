@@ -57,6 +57,15 @@ static bool dxiShowMessage(const char* message, const char* title, bool confirm)
 #endif
 }
 
+static void dxiExitProcess()
+{
+#if defined(_WIN32)
+    ExitProcess(0);
+#else
+    std::exit(0);
+#endif
+}
+
 static mem::cmd_param PARAM_config {"config"};
 static mem::cmd_param PARAM_sw {"sw"};
 
@@ -83,15 +92,7 @@ void dxiConfig([[maybe_unused]] i32 argc, [[maybe_unused]] char** argv)
             if (!dxiShowMessage(LOC_STR(MM_IDS_DETECTING_GPU), APPTITLE, true))
             {
                 Errorf("User declined GPU detection");
-#if defined(_WIN32)
-    #if defined(_WIN32)
-            ExitProcess(0);
-#else
-            std::exit(0);
-#endif
-#else
-                std::exit(0);
-#endif
+                dxiExitProcess();
             }
         }
 
@@ -106,7 +107,7 @@ void dxiConfig([[maybe_unused]] i32 argc, [[maybe_unused]] char** argv)
         if (dxiRendererCount == 0)
         {
             dxiShowMessage(LOC_STR(MM_IDS_NO_RENDERERS), APPTITLE, false);
-            ExitProcess(0);
+            dxiExitProcess();
         }
 
         if (dxiRendererChoice == -1)
