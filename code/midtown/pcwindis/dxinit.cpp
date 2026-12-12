@@ -21,8 +21,11 @@ define_dummy_symbol(pcwindis_dxinit);
 #include "dxinit.h"
 
 #include "dxsetup.h"
-#include "sdldinput.h"
 #include "setupdata.h"
+
+#if defined(_WIN32)
+#    include "sdldinput.h"
+#endif
 
 #include "agi/pipeline.h"
 #include "agigl/glpipe.h"
@@ -35,10 +38,13 @@ i32 dxiFlags = DXI_FLAG_FULL_SCREEN | DXI_FLAG_DOUBLE_BUFFER;
 i32 dxiIcon = 0;
 
 HWND__* hwndMain = nullptr;
+#if defined(_WIN32)
 IDirectInputA* lpDI = nullptr;
+#endif
 
 SDL_Window* g_MainWindow = nullptr;
 
+#if defined(_WIN32)
 template <typename T>
 inline void SafeRelease(T*& ptr)
 {
@@ -96,10 +102,9 @@ void dxiDirectInputCreate()
 
     if (err != 0)
         Quitf("DirectInputCreate failed, code %x", err);
-#else
-    Quitf("SDL gamepad initialization failed");
 #endif
 }
+#endif // defined(_WIN32)
 
 static mem::cmd_param PARAM_integrated {"integrated"};
 
@@ -151,7 +156,9 @@ void dxiInit(const char* title, i32 argc, char** argv)
 
     dxiWindowCreate(title, type);
 
+#if defined(_WIN32)
     dxiDirectInputCreate();
+#endif
 }
 
 void dxiScreenShot(char* file_name)
@@ -161,7 +168,9 @@ void dxiScreenShot(char* file_name)
 
 void dxiShutdown()
 {
+#if defined(_WIN32)
     SafeRelease(lpDI);
+#endif
 
     dxiWindowDestroy();
 }
