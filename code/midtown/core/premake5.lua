@@ -17,6 +17,8 @@ arts_component "core"
         "defines.h",
         "minwin.h",
         "platform.h",
+        "platform_file.cpp",
+        "platform_file.h",
         "virtual_memory.cpp",
         "virtual_memory.h",
         "noncopyable.h",

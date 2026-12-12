@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include "core/platform_file.h"
 #include "stream.h"
 
 class FileStream final : public Stream
@@ -71,9 +72,10 @@ protected:
     i32 GetError(char* buf, isize buf_len) override;
 
 private:
-    void* file_handle_ {};
-    void* pager_handle_ {};
+    platform::file::Handle file_handle_ {platform::file::InvalidHandle};
+    platform::file::Handle pager_handle_ {platform::file::InvalidHandle};
     void* file_mapping_ {};
+    usize file_mapping_size_ {};
 };
 
 // check_size(FileStream, 0x28);

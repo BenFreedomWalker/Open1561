@@ -20,9 +20,13 @@ define_dummy_symbol(stream_hfsystem);
 
 #include "hfsystem.h"
 
-#include "core/minwin.h"
+#include "core/platform_file.h"
 #include "data7/pager.h"
 #include "filestream.h"
+
+#include <filesystem>
+#include <string>
+#include <system_error>
 
 HierFileSystem HFS {};
 
@@ -33,11 +37,11 @@ b32 LogOpenOn = false;
 HierFileSystem::HierFileSystem() = default;
 HierFileSystem::~HierFileSystem() = default;
 
-// TODO: Use wide char versions of winapi
-
 b32 HierFileSystem::ChangeDir(const char* path)
 {
-    return SetCurrentDirectoryA(path);
+    std::error_code error;
+    std::filesystem::current_path(FQN(path), error);
+    return !error;
 }
 
 static inline constexpr bool IsStdPath(const char* path) noexcept
@@ -69,40 +73,46 @@ Owner<Stream> HierFileSystem::CreateOn(const char* path, void* buffer, isize buf
 
 struct HierFileEntry
 {
-    HANDLE Handle {INVALID_HANDLE_VALUE};
-    WIN32_FIND_DATAA Data {};
+    std::filesystem::directory_iterator Current {};
+    std::filesystem::directory_iterator End {};
 
     void inline FillInfo(FileInfo& info)
     {
-        arts_strcpy(info.Path, Data.cFileName);
-        info.IsDirectory = (Data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        const std::string name = Current->path().filename().string();
+        if (arts_strcpy(info.Path, name.c_str()) != 0)
+            Errorf("Directory entry name is too long: '%s'", name.c_str());
+
+        std::error_code error;
+        info.IsDirectory = Current->is_directory(error);
+        if (error)
+            Errorf("Failed to inspect directory entry '%s': %s", name.c_str(), error.message().c_str());
     }
 };
-
-check_size(HierFileEntry, 0x144);
 
 FileInfo* HierFileSystem::FirstEntry(const char* path)
 {
     if (!QueryOn(path))
         return nullptr;
 
-    CStringBuffer<1024> needle;
-    needle.assign(path);
-    needle.append("/*");
+    std::error_code error;
+    std::filesystem::directory_iterator current(FQN(path), error);
+    if (error)
+    {
+        if (error == std::errc::no_such_file_or_directory || error == std::errc::not_a_directory)
+            return nullptr;
 
-    // TODO: Skip "." and ".." files
-    WIN32_FIND_DATAA data {};
-    HANDLE handle = FindFirstFileA(FQN(needle), &data);
+        Errorf("Failed to enumerate directory '%s': %s", path, error.message().c_str());
+        return nullptr;
+    }
 
-    if (handle == INVALID_HANDLE_VALUE)
+    if (current == std::filesystem::directory_iterator {})
         return nullptr;
 
     Ptr<FileInfo> result = arnew FileInfo();
 
     Ptr<HierFileEntry> context = arnew HierFileEntry();
 
-    context->Handle = handle;
-    context->Data = data;
+    context->Current = current;
     context->FillInfo(*result);
 
     result->Context = context.release();
@@ -112,17 +122,30 @@ FileInfo* HierFileSystem::FirstEntry(const char* path)
 
 b32 HierFileSystem::GetDir(char* buffer, isize buffer_len)
 {
-    return GetCurrentDirectoryA(buffer_len, buffer) != 0;
+    if (buffer_len <= 0)
+        return false;
+
+    std::error_code error;
+    const std::string path = std::filesystem::current_path(error).string();
+    return !error && (arts_strcpy(buffer, static_cast<usize>(buffer_len), path.c_str()) == 0);
 }
 
 FileInfo* HierFileSystem::NextEntry(FileInfo* info)
 {
     HierFileEntry* context = static_cast<HierFileEntry*>(info->Context);
 
-    if (!FindNextFileA(context->Handle, &context->Data))
+    std::error_code error_code;
+    context->Current.increment(error_code);
+    if (error_code)
     {
-        FindClose(context->Handle);
+        Errorf("Failed to enumerate directory: %s", error_code.message().c_str());
+        delete context;
+        delete info;
+        return nullptr;
+    }
 
+    if (context->Current == context->End)
+    {
         delete context;
         delete info;
 
@@ -188,7 +211,8 @@ b32 HierFileSystem::QueryOn(const char* path)
         Warningf("Allowing access to real file: '%s'", path);
     }
 
-    return GetFileAttributesA(FQN(path)) != INVALID_FILE_ATTRIBUTES;
+    std::error_code error;
+    return std::filesystem::exists(FQN(path), error) && !error;
 }
 
 b32 HierFileSystem::ValidPath(const char*)
@@ -200,6 +224,7 @@ const char* FQN(const char* path)
 {
     const char* prefix = HierPrefix;
 
+#ifdef _WIN32
     if (!prefix || !*prefix)
         return path;
 
@@ -216,6 +241,37 @@ const char* FQN(const char* path)
     arts_strcat(buffer, path);
 
     return buffer;
+#else
+    static thread_local char buffer[ARTS_MAX_PATH];
+    usize written = 0;
+
+    const bool add_prefix = prefix && *prefix && !FileSystem::IsPhysicalPath(path);
+    if (add_prefix)
+    {
+        const usize prefix_len = std::strlen(prefix);
+        if (prefix_len >= sizeof(buffer))
+            Quitf("File path prefix is too long.");
+
+        std::memcpy(buffer, prefix, prefix_len);
+        written = prefix_len;
+
+        if (!written || !FileSystem::IsPathSeparator(buffer[written - 1]))
+            buffer[written++] = '/';
+    }
+
+    const usize path_len = std::strlen(path);
+    if (path_len >= sizeof(buffer) - written)
+        Quitf("File path is too long: '%s'", path);
+
+    std::memcpy(buffer + written, path, path_len + 1);
+    for (usize i = 0; buffer[i]; ++i)
+    {
+        if (buffer[i] == '\\')
+            buffer[i] = '/';
+    }
+
+    return buffer;
+#endif
 }
 
 void PagerInfo_t::Read(void* buffer, u32 offset, u32 size)
@@ -225,13 +281,13 @@ void PagerInfo_t::Read(void* buffer, u32 offset, u32 size)
 
     offset += Offset;
 
-    OVERLAPPED overlapped {};
-    overlapped.Offset = offset;
-    overlapped.OffsetHigh = 0;
+    const auto bytes_read =
+        platform::file::ReadAt(static_cast<platform::file::Handle>(Handle), buffer, size, offset);
 
-    DWORD bytes_read = 0;
-
-    if (!ReadFile(reinterpret_cast<HANDLE>(Handle), buffer, size, &bytes_read, &overlapped) || (bytes_read != size))
-        Errorf("PagerInfo_t(%s)::Read - Failed to read 0x%X bytes @ 0x%X: 0x%08X", GetPath(), size, offset,
-            GetLastError());
+    if (bytes_read != size)
+    {
+        char error[128];
+        platform::file::FormatError(error, sizeof(error), platform::file::LastError());
+        Errorf("PagerInfo_t(%s)::Read - Failed to read 0x%X bytes @ 0x%X: %s", GetPath(), size, offset, error);
+    }
 }

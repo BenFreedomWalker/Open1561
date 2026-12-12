@@ -20,33 +20,8 @@ define_dummy_symbol(stream_filestream);
 
 #include "filestream.h"
 
-#include "core/minwin.h"
-
-static HANDLE CopyIoHandle(i32 handle)
-{
-    DWORD std_handle = 0;
-
-    switch (handle)
-    {
-        case 0: std_handle = STD_INPUT_HANDLE; break;
-        case 1: std_handle = STD_OUTPUT_HANDLE; break;
-        case 2: std_handle = STD_ERROR_HANDLE; break;
-
-        default: Quitf("Invalid IO handle %i", handle);
-    }
-
-    HANDLE result = NULL;
-
-    return DuplicateHandle(GetCurrentProcess(), GetStdHandle(std_handle), GetCurrentProcess(), &result, 0, FALSE,
-               DUPLICATE_SAME_ACCESS)
-        ? result
-        : INVALID_HANDLE_VALUE;
-}
-
 FileStream::FileStream(void* buffer, isize buffer_size, FileSystem* file_system)
     : Stream(buffer, buffer_size, file_system)
-    , file_handle_(INVALID_HANDLE_VALUE)
-    , pager_handle_(INVALID_HANDLE_VALUE)
 {}
 
 FileStream::~FileStream()
@@ -62,20 +37,22 @@ i32 FileStream::Close()
 
     if (file_mapping_ != nullptr)
     {
-        UnmapViewOfFile(file_mapping_);
+        if (!platform::file::Unmap(file_mapping_, file_mapping_size_))
+            Errorf("Failed to unmap file data.");
         file_mapping_ = nullptr;
+        file_mapping_size_ = 0;
     }
 
-    if (pager_handle_ != INVALID_HANDLE_VALUE)
+    if (pager_handle_ != platform::file::InvalidHandle)
     {
-        CloseHandle(pager_handle_);
-        pager_handle_ = INVALID_HANDLE_VALUE;
+        platform::file::Close(pager_handle_);
+        pager_handle_ = platform::file::InvalidHandle;
     }
 
-    if (file_handle_ != INVALID_HANDLE_VALUE)
+    if (file_handle_ != platform::file::InvalidHandle)
     {
-        result = CloseHandle(file_handle_) ? 1 : -1;
-        file_handle_ = INVALID_HANDLE_VALUE;
+        result = platform::file::Close(file_handle_) ? 1 : -1;
+        file_handle_ = platform::file::InvalidHandle;
     }
 
     return result;
@@ -83,13 +60,12 @@ i32 FileStream::Close()
 
 i32 FileStream::Create(const char* path)
 {
-    if (file_handle_ != INVALID_HANDLE_VALUE)
+    if (file_handle_ != platform::file::InvalidHandle)
         return -1;
 
-    file_handle_ = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    file_handle_ = platform::file::Open(path, false, true);
 
-    return (file_handle_ != INVALID_HANDLE_VALUE) ? 1 : -1;
+    return (file_handle_ != platform::file::InvalidHandle) ? 1 : -1;
 }
 
 void* FileStream::GetMapping()
@@ -99,39 +75,39 @@ void* FileStream::GetMapping()
 
 usize FileStream::GetPagerHandle()
 {
-    return reinterpret_cast<usize>(pager_handle_);
+    return static_cast<usize>(pager_handle_);
 }
 
 i32 FileStream::Open(const char* path, b32 read_only)
 {
-    if (file_handle_ != INVALID_HANDLE_VALUE)
+    if (file_handle_ != platform::file::InvalidHandle)
         return -1;
 
-    file_handle_ = CreateFileA(path, read_only ? GENERIC_READ : (GENERIC_READ | GENERIC_WRITE),
-        FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    file_handle_ = platform::file::Open(path, read_only, false);
 
-    if (file_handle_ == INVALID_HANDLE_VALUE)
+    if (file_handle_ == platform::file::InvalidHandle)
         return -1;
 
     if (read_only)
     {
-        pager_handle_ = CreateFileA(
-            path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        pager_handle_ = platform::file::Open(path, true, false);
 
-        if (pager_handle_ == INVALID_HANDLE_VALUE)
+        if (pager_handle_ == platform::file::InvalidHandle)
             return -1;
 
         if (EnableBinaryFileMapping)
         {
             // TODO: Only map .ar files?
             // TODO: Only map when requested?
-            HANDLE mapping = CreateFileMappingA(pager_handle_, NULL, PAGE_READONLY, 0, 0, NULL);
-            file_mapping_ = MapViewOfFile(mapping, FILE_MAP_READ | FILE_MAP_COPY, 0, 0, 0);
-            CloseHandle(mapping);
+            const std::int64_t size = platform::file::Size(pager_handle_);
+            if (size <= 0)
+                return -1;
 
+            file_mapping_ = platform::file::MapReadOnly(pager_handle_, static_cast<usize>(size));
             if (file_mapping_ == nullptr)
                 return -1;
 
+            file_mapping_size_ = static_cast<usize>(size);
             flags_ |= ARTS_STREAM_SUPPORTS_MAPPING;
         }
     }
@@ -141,68 +117,72 @@ i32 FileStream::Open(const char* path, b32 read_only)
 
 isize FileStream::RawRead(void* ptr, isize size)
 {
-    DWORD result = 0;
+    if (size <= 0)
+        return 0;
 
-    return ReadFile(file_handle_, ptr, static_cast<DWORD>(size), &result, NULL) ? result : 0;
+    const std::ptrdiff_t result = platform::file::Read(file_handle_, ptr, static_cast<usize>(size));
+    return (result > 0) ? static_cast<isize>(result) : 0;
 }
 
 i32 FileStream::RawSeek(i32 pos)
 {
-    return SetFilePointer(file_handle_, pos, NULL, FILE_BEGIN);
+    return static_cast<i32>(platform::file::Seek(file_handle_, pos, SEEK_SET));
 }
 
 i32 FileStream::RawSize()
 {
-    return GetFileSize(file_handle_, NULL);
+    return static_cast<i32>(platform::file::Size(file_handle_));
 }
 
 i32 FileStream::RawTell()
 {
-    return SetFilePointer(file_handle_, 0, NULL, FILE_CURRENT);
+    return static_cast<i32>(platform::file::Seek(file_handle_, 0, SEEK_CUR));
 }
 
 isize FileStream::RawWrite(const void* ptr, isize size)
 {
-    DWORD result = 0;
+    if (size <= 0)
+        return 0;
 
-    return WriteFile(file_handle_, ptr, static_cast<DWORD>(size), &result, NULL) ? result : 0;
+    const std::ptrdiff_t result = platform::file::Write(file_handle_, ptr, static_cast<usize>(size));
+    return (result > 0) ? static_cast<isize>(result) : 0;
 }
 
 i32 FileStream::Stderr()
 {
-    if (file_handle_ != INVALID_HANDLE_VALUE)
+    if (file_handle_ != platform::file::InvalidHandle)
         return -1;
 
-    file_handle_ = CopyIoHandle(2);
+    file_handle_ = platform::file::DuplicateStandard(2);
 
-    return (file_handle_ != INVALID_HANDLE_VALUE) ? 1 : -1;
+    return (file_handle_ != platform::file::InvalidHandle) ? 1 : -1;
 }
 
 i32 FileStream::Stdin()
 {
-    if (file_handle_ != INVALID_HANDLE_VALUE)
+    if (file_handle_ != platform::file::InvalidHandle)
         return -1;
 
-    file_handle_ = CopyIoHandle(0);
+    file_handle_ = platform::file::DuplicateStandard(0);
 
-    return (file_handle_ != INVALID_HANDLE_VALUE) ? 1 : -1;
+    return (file_handle_ != platform::file::InvalidHandle) ? 1 : -1;
 }
 
 i32 FileStream::Stdout()
 {
-    if (file_handle_ != INVALID_HANDLE_VALUE)
+    if (file_handle_ != platform::file::InvalidHandle)
         return -1;
 
-    file_handle_ = CopyIoHandle(1);
+    file_handle_ = platform::file::DuplicateStandard(1);
 
-    return (file_handle_ != INVALID_HANDLE_VALUE) ? 1 : -1;
+    return (file_handle_ != platform::file::InvalidHandle) ? 1 : -1;
 }
 
 i32 FileStream::GetError(char* buf, isize buf_len)
 {
-    DWORD error = GetLastError();
-    FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM, NULL, error, LANG_SYSTEM_DEFAULT, buf, buf_len, NULL);
-    return static_cast<i32>(error);
+    const int error = platform::file::LastError();
+    platform::file::FormatError(buf, static_cast<usize>(buf_len), error);
+    return error;
 }
 
 static mem::cmd_param PARAM_mapping {"mapping"};
