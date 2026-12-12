@@ -20,6 +20,9 @@ define_dummy_symbol(mmgame_game);
 
 #include "game.h"
 
+#include <filesystem>
+#include <string>
+
 #include "agi/pipeline.h"
 #include "agiworld/texsort.h"
 #include "arts7/cullmgr.h"
@@ -128,17 +131,20 @@ mmGame::~mmGame()
         DumpPositions("positions.csv"_xconst);
 
         i32 max_posi = 0;
-        WIN32_FIND_DATAA find_data;
-
-        if (HANDLE find_handle = FindFirstFileA("posi*.csv", &find_data); find_handle != INVALID_HANDLE_VALUE)
+        std::error_code error;
+        std::filesystem::directory_iterator entry(".", error);
+        const std::filesystem::directory_iterator end;
+        while (!error && entry != end)
         {
-            do
-            {
-                max_posi = (std::max) (max_posi, std::atoi(&find_data.cFileName[4]));
-            } while (FindNextFileA(find_handle, &find_data));
+            const std::string name = entry->path().filename().string();
+            if (name.size() >= 8 && arts_strnicmp(name.c_str(), "posi", 4) == 0 &&
+                arts_stricmp(entry->path().extension().string().c_str(), ".csv") == 0)
+                max_posi = (std::max)(max_posi, std::atoi(name.c_str() + 4));
 
-            FindClose(find_handle);
+            entry.increment(error);
         }
+        if (error)
+            Errorf("DumpPositions: Failed to enumerate current directory: %s", error.message().c_str());
 
         DontClearPositions = false;
         DumpPositions(arts_formatf<64>("posi%04d.csv", max_posi + 1));

@@ -22,7 +22,13 @@
 
 #include <miniz.h>
 
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#ifdef _WIN32
 #include "core/minwin.h"
+#endif
 
 static ConstString ScreenShotName;
 static std::atomic<i32> ScreenShotStage = 0;
@@ -54,6 +60,7 @@ static void SaveScreenShotWorker(agiSurfaceDesc* surface)
     i32 pitch = surface->Pitch;
     u8* pixels = static_cast<u8*>(surface->Surface);
 
+#ifdef _WIN32
     if (OpenClipboard(NULL))
     {
         if (EmptyClipboard())
@@ -93,6 +100,7 @@ static void SaveScreenShotWorker(agiSurfaceDesc* surface)
 
         CloseClipboard();
     }
+#endif
 
     char name_buffer[64];
     const char* file_name = ScreenShotName.get();
@@ -100,20 +108,25 @@ static void SaveScreenShotWorker(agiSurfaceDesc* surface)
     if (file_name == nullptr)
     {
         i32 shot_num = 0;
-        WIN32_FIND_DATAA find_data;
-
-        if (HANDLE find_handle = FindFirstFileA("screen/SHOT*.PNG", &find_data); find_handle != INVALID_HANDLE_VALUE)
+        std::error_code error;
+        std::filesystem::directory_iterator entry("screen", error);
+        const std::filesystem::directory_iterator end;
+        while (!error && entry != end)
         {
-            do
-            {
-                if (!arts_strnicmp(find_data.cFileName, "SHOT", 4))
-                    shot_num = std::max<i32>(shot_num, std::atoi(find_data.cFileName + 4));
-            } while (FindNextFileA(find_handle, &find_data));
+            const std::string name = entry->path().filename().string();
+            if (arts_strnicmp(name.c_str(), "SHOT", 4) == 0 &&
+                arts_stricmp(entry->path().extension().string().c_str(), ".PNG") == 0)
+                shot_num = std::max<i32>(shot_num, std::atoi(name.c_str() + 4));
 
-            FindClose(find_handle);
+            entry.increment(error);
         }
 
-        CreateDirectoryA("screen", NULL);
+        if (error && error != std::errc::no_such_file_or_directory)
+            Errorf("RequestScreenShot: Failed to enumerate screen directory: %s", error.message().c_str());
+
+        std::filesystem::create_directories("screen", error);
+        if (error)
+            Errorf("RequestScreenShot: Failed to create screen directory: %s", error.message().c_str());
 
         arts_sprintf(name_buffer, "screen/SHOT%04d.PNG", shot_num + 1);
         file_name = name_buffer;
@@ -138,15 +151,21 @@ static void SaveScreenShotWorker(agiSurfaceDesc* surface)
     if (void* png_data = tdefl_write_image_to_png_file_in_memory_ex(pixels, width, height, 3, &png_size, 10, true);
         png_data)
     {
-        if (HANDLE file = CreateFileA(file_name, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-            file != INVALID_HANDLE_VALUE)
+        std::ofstream file(file_name, std::ios::binary);
+        if (!file)
+            Errorf("RequestScreenShot: Failed to open screenshot output '%s'", file_name);
+        else
         {
-            DWORD written = 0;
-            WriteFile(file, png_data, png_size, &written, NULL);
-            CloseHandle(file);
+            file.write(static_cast<const char*>(png_data), png_size);
+            if (!file)
+                Errorf("RequestScreenShot: Failed to write screenshot output '%s'", file_name);
         }
 
         mz_free(png_data);
+    }
+    else
+    {
+        Errorf("RequestScreenShot: Failed to encode screenshot");
     }
 
     surface->Unload();
