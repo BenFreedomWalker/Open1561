@@ -54,6 +54,10 @@ project "Open1560"
     cppdialect "C++17"
     warnings "Extra"
 
+    filter "platforms:Linux32"
+        kind "ConsoleApp"
+    filter {}
+
     filter "toolset:msc-v*"
         fatalwarnings "All"
         mapfile "On"
@@ -66,10 +70,14 @@ project "Open1560"
     files {
         "midtown.cpp",
         "midtown.h",
-
-        "game.asm",
-        "midtown.rc",
     }
+
+    filter "platforms:Win32"
+        files {
+            "game.asm",
+            "midtown.rc",
+        }
+    filter {}
 
     links {
         "arts_core",
@@ -118,16 +126,16 @@ project "Open1560"
     includeSDL3()
     linkSDL3()
 
-    links { "DbgHelp", "Winmm" }
-
-    linkoptions { "/SAFESEH:NO", path.join(os.getcwd(), "NoExports.exp") }
-    -- linkoptions { "/PDBALTPATH:%_PDB%" } -- Remove full PDB path
+    filter "platforms:Win32"
+        links { "DbgHelp", "Winmm" }
+        linkoptions { "/SAFESEH:NO", path.join(os.getcwd(), "NoExports.exp") }
+        copyToGameDir ("%{cfg.buildtarget.directory}%{cfg.buildtarget.basename}.pdb")
+        copyToGameDir ("%{cfg.buildtarget.directory}%{cfg.buildtarget.basename}.map")
+        copyToGameDir (path.join(SDL3_DIR, "lib/x86/SDL3.dll"))
+    filter {}
 
     copyToGameDir ("%{cfg.buildtarget.abspath}")
-    copyToGameDir ("%{cfg.buildtarget.directory}%{cfg.buildtarget.basename}.pdb")
-    copyToGameDir ("%{cfg.buildtarget.directory}%{cfg.buildtarget.basename}.map")
     copyToGameDir (path.join(ROOT_DIR, "game"))
-    copyToGameDir (path.join(SDL3_DIR, "lib/x86/SDL3.dll"))
 
     if MM1_GAME_DIRECTORY ~= nil then
         for _, path in ipairs(GAME_FILES) do
