@@ -1020,6 +1020,7 @@ Ptr<agiPipeline> CreatePipeline(i32 argc, char** argv)
     return pipe;
 }
 
+#if defined(_WIN32)
 static char** GetCommandLineUTF8(const wchar_t* wCmdLine, int* pNumArgs)
 {
     int argc = 0;
@@ -1050,9 +1051,11 @@ static char** GetCommandLineUTF8(const wchar_t* wCmdLine, int* pNumArgs)
     *pNumArgs = argc;
     return static_cast<char**>(result);
 }
+#endif
 
 static char** GetCommandFileUTF8(int* pNumArgs)
 {
+#if defined(_WIN32)
     HANDLE handle =
         CreateFileA("commandline.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
 
@@ -1080,15 +1083,112 @@ static char** GetCommandFileUTF8(int* pNumArgs)
     int wide_size = MultiByteToWideChar(CP_UTF8, 0, file_data, (int) file_size, NULL, 0);
     wchar_t* wide_data = (wchar_t*) arts_malloc((wide_size + 4) * sizeof(wchar_t));
 
-    std::wmemcpy(wide_data, L"\"\" ", 3);
+    std::wmemcpy(wide_data, L"\\"\\" ", 3);
     MultiByteToWideChar(CP_UTF8, 0, file_data, (int) file_size, wide_data + 3, wide_size);
-    wide_data[wide_size + 3] = L'\0';
+    wide_data[wide_size + 3] = L'\\0';
     arts_free(file_data);
 
     char** result = GetCommandLineUTF8(wide_data, pNumArgs);
     arts_free(wide_data);
 
     return result;
+#else
+    FILE* input = std::fopen("commandline.txt", "rb");
+    if (!input)
+        return nullptr;
+
+    if (std::fseek(input, 0, SEEK_END) != 0)
+    {
+        std::fclose(input);
+        return nullptr;
+    }
+
+    long file_size = std::ftell(input);
+    if (file_size < 0 || std::fseek(input, 0, SEEK_SET) != 0)
+    {
+        std::fclose(input);
+        return nullptr;
+    }
+
+    char* file_data = static_cast<char*>(arts_malloc(static_cast<usize>(file_size) + 1));
+    const std::size_t bytes_read = std::fread(file_data, 1, static_cast<std::size_t>(file_size), input);
+    const bool read_failed = std::ferror(input) != 0;
+    std::fclose(input);
+
+    if (read_failed)
+    {
+        arts_free(file_data);
+        return nullptr;
+    }
+
+    file_data[bytes_read] = '\\0';
+    for (std::size_t i = 0; i < bytes_read; ++i)
+    {
+        const unsigned char c = static_cast<unsigned char>(file_data[i]);
+        if (c < 0x20)
+            file_data[i] = ' ';
+    }
+
+    // Prefix an empty executable name, matching the Windows command-file parser.
+    const std::size_t command_size = bytes_read + 4;
+    char* command = static_cast<char*>(arts_malloc(command_size));
+    command[0] = '"';
+    command[1] = '"';
+    command[2] = ' ';
+    std::memcpy(command + 3, file_data, bytes_read);
+    command[bytes_read + 3] = '\\0';
+    arts_free(file_data);
+
+    // Parse shell-like quoting without invoking a shell; backslashes only escape
+    // quotes or another backslash while inside a quoted argument.
+    const std::size_t max_args = bytes_read + 2;
+    const std::size_t pointer_bytes = (max_args + 1) * sizeof(char*);
+    char** result = static_cast<char**>(arts_malloc(pointer_bytes + command_size));
+    char* output = reinterpret_cast<char*>(result) + pointer_bytes;
+    int argc = 0;
+    const char* p = command;
+
+    while (*p)
+    {
+        while (*p == ' ' || *p == '\\t')
+            ++p;
+        if (!*p)
+            break;
+
+        result[argc++] = output;
+        bool quoted = false;
+
+        while (*p)
+        {
+            if (*p == '"')
+            {
+                quoted = !quoted;
+                ++p;
+            }
+            else if (*p == '\\\\' && quoted && (p[1] == '"' || p[1] == '\\\\'))
+            {
+                *output++ = p[1];
+                p += 2;
+            }
+            else if ((*p == ' ' || *p == '\\t') && !quoted)
+            {
+                ++p;
+                break;
+            }
+            else
+            {
+                *output++ = *p++;
+            }
+        }
+
+        *output++ = '\\0';
+    }
+
+    result[argc] = nullptr;
+    arts_free(command);
+    *pNumArgs = argc;
+    return result;
+#endif
 }
 
 static mem::cmd_param PARAM_help {"help", "Show list of available command line arguments"};
