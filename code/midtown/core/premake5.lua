@@ -15,6 +15,7 @@ arts_component "core"
         "pointer.h",
         "endian.h",
         "defines.h",
+        "guid.h",
         "minwin.h",
         "platform.h",
         "platform_file.cpp",
