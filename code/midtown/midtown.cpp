@@ -84,6 +84,7 @@ define_dummy_symbol(midtown);
 #endif
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_main.h>
@@ -467,7 +468,12 @@ static void GameLoop([[maybe_unused]] mmInterface* mm_interface, [[maybe_unused]
             else
 #endif
             {
+#if defined(_WIN32)
                 if (GetAsyncKeyState(VK_SCROLL) & 0x8000)
+#else
+                const bool* keyboard_state = SDL_GetKeyboardState(nullptr);
+                if (keyboard_state && keyboard_state[SDL_SCANCODE_SCROLLLOCK])
+#endif
                     ALLOCATOR.SanityCheck();
 
                 if (EnablePaging)
