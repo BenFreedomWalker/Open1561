@@ -18,6 +18,7 @@
 
 define_dummy_symbol(pcwindis_pcwindis);
 
+#if defined(_WIN32)
 #include "pcwindis.h"
 
 #include "eventq7/dispatchable.h"
@@ -112,3 +113,5 @@ void UnregisterMap(const char* name)
 
     Errorf("Map '%s' not found in UnregisterMap", name);
 }
+
+#endif // defined(_WIN32)
