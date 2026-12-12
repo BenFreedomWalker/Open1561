@@ -71,6 +71,7 @@ define_dummy_symbol(midtown);
 
 #if !defined(_WIN32)
 #    include <cerrno>
+#    include <cstdio>
 #    include <cstring>
 #    include <sched.h>
 #    include <sys/resource.h>
@@ -185,8 +186,9 @@ static void CheckSystem()
         const unsigned long long available_swap = static_cast<unsigned long long>(memory.freeswap) * memory.mem_unit;
         const unsigned long long available_virtual = available_ram + available_swap;
 
-        Displayf("Avail Phys: %lldM  Avail Page: %lldM  Avail addr: %lldM", available_ram >> 20,
-            available_swap >> 20, available_virtual >> 20);
+        Displayf("Avail Phys: %lldM  Avail Page: %lldM  Avail addr: %lldM",
+            static_cast<long long>(available_ram >> 20), static_cast<long long>(available_swap >> 20),
+            static_cast<long long>(available_virtual >> 20));
 
         if (available_virtual < (80ULL << 20))
         {
