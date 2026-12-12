@@ -68,6 +68,14 @@ define_dummy_symbol(midtown);
 #include <mem/cmd_param-inl.h>
 
 #include <SDL3/SDL_filesystem.h>
+
+#if !defined(_WIN32)
+#    include <cerrno>
+#    include <cstring>
+#    include <sched.h>
+#    include <sys/resource.h>
+#    include <unistd.h>
+#endif
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_log.h>
@@ -795,9 +803,15 @@ static void ApplicationHelper(i32 argc, char** argv)
         static const char* const priority_names[4] = {"idle", "normal", "high", "REALTIME"};
         Warningf("Running with %s priority class.", priority_names[priority]);
 
+#if defined(_WIN32)
         static const u32 priority_classes[4] {
             IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS, REALTIME_PRIORITY_CLASS};
         SetPriorityClass(GetCurrentProcess(), priority_classes[priority]);
+#else
+        static const int priority_nice_values[4] {19, 0, -5, -10};
+        if (setpriority(PRIO_PROCESS, 0, priority_nice_values[priority]) != 0)
+            Warningf("Unable to apply requested process priority: %s", std::strerror(errno));
+#endif
     }
 
     GBArgs.ParseArgs(argc, const_cast<const char**>(argv));
@@ -1070,7 +1084,21 @@ static void SetThreadSafety()
     {
         Displayf("SetProcessAffinityMask(0x%X)", affinity);
 
+#if defined(_WIN32)
         SetProcessAffinityMask(GetCurrentProcess(), affinity);
+#else
+        cpu_set_t cpu_set;
+        CPU_ZERO(&cpu_set);
+
+        for (u32 cpu = 0; cpu < 32; ++cpu)
+        {
+            if (affinity & (1u << cpu))
+                CPU_SET(cpu, &cpu_set);
+        }
+
+        if (sched_setaffinity(0, sizeof(cpu_set), &cpu_set) != 0)
+            Warningf("Unable to apply process affinity: %s", std::strerror(errno));
+#endif
     }
 
     if (affinity == 0 || (affinity & (affinity - 1)) != 0)
