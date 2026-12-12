@@ -41,8 +41,19 @@ static bool dxiShowMessage(const char* message, const char* title, bool confirm)
 #if defined(_WIN32)
     return MessageBoxA(NULL, message, title, confirm ? MB_OKCANCEL : MB_OK) == IDOK;
 #else
-    (void)confirm;
-    return SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message, nullptr) == 0;
+    if (!confirm)
+        return SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message, nullptr) == 0;
+
+    const SDL_MessageBoxButtonData buttons[] {
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "OK"},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"},
+    };
+    const SDL_MessageBoxData data {
+        SDL_MESSAGEBOX_INFORMATION, nullptr, title, message,
+        static_cast<int>(std::size(buttons)), buttons, nullptr
+    };
+    int button = 0;
+    return SDL_ShowMessageBox(&data, &button) == 0 && button == 1;
 #endif
 }
 
@@ -72,7 +83,15 @@ void dxiConfig([[maybe_unused]] i32 argc, [[maybe_unused]] char** argv)
             if (!dxiShowMessage(LOC_STR(MM_IDS_DETECTING_GPU), APPTITLE, true))
             {
                 Errorf("User declined GPU detection");
-                #if defined(_WIN32)\n                #if defined(_WIN32)\n                ExitProcess(0);\n#else\n                std::exit(0);\n#endif\n#else\n                std::exit(0);\n#endif
+#if defined(_WIN32)
+    #if defined(_WIN32)
+            ExitProcess(0);
+#else
+            std::exit(0);
+#endif
+#else
+                std::exit(0);
+#endif
             }
         }
 
