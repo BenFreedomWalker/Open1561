@@ -16,6 +16,8 @@ arts_component "eventq7"
         "keys.h",
     }
 
+#if os.host() == "windows"
     links { "dinput8" }
+#endif
 
     includeSDL3()
