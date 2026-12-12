@@ -67,6 +67,7 @@ define_dummy_symbol(midtown);
 
 #include <mem/cmd_param-inl.h>
 
+#include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_log.h>
@@ -211,9 +212,23 @@ static void LoadArchives(const char* base_path)
 
     if (!base_path)
     {
+#if defined(_WIN32)
         GetModuleFileNameA(NULL, module_path, ARTS_SIZE32(module_path));
 
-        if (char* dir = std::strrchr(module_path, '\\'))
+        char* dir = std::strrchr(module_path, '\\');
+#else
+        char* executable_path = SDL_GetBasePath();
+
+        if (!executable_path)
+            executable_path = SDL_strdup(".");
+
+        std::snprintf(module_path, sizeof(module_path), "%s", executable_path);
+        SDL_free(executable_path);
+
+        char* dir = std::strrchr(module_path, '/');
+#endif
+
+        if (dir)
         {
             *dir = '\0';
             base_path = module_path;
