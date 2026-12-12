@@ -1,15 +1,24 @@
 arts_component "pcwindis"
-    files {
-        "dxinit.cpp",
-        "dxinit.h",
-        "dxsetup.cpp",
-        "dxsetup.h",
-        "pcwindis.cpp",
-        "pcwindis.h",
-        "sdldinput.cpp",
-        "sdldinput.h",
-        "setupdata.cpp",
-        "setupdata.h",
-    }
+    filter "platforms:Win32"
+        files {
+            "dxinit.cpp",
+            "dxinit.h",
+            "dxsetup.cpp",
+            "dxsetup.h",
+            "pcwindis.cpp",
+            "pcwindis.h",
+            "sdldinput.cpp",
+            "sdldinput.h",
+            "setupdata.cpp",
+            "setupdata.h",
+        }
 
-    includeSDL3()
+        includeSDL3()
+    filter {}
+
+    filter "platforms:Linux32"
+        files {
+            "pcwindis.cpp",
+            "pcwindis.h",
+        }
+    filter {}
