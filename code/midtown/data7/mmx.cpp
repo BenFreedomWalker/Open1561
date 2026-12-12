@@ -20,7 +20,11 @@ define_dummy_symbol(data7_mmx);
 
 #include "mmx.h"
 
-#include <intrin.h>
+#ifdef _MSC_VER
+#    include <intrin.h>
+#else
+#    include <cpuid.h>
+#endif
 
 b32 HaveKNI = false;
 b32 HaveMMX = false;
@@ -30,9 +34,18 @@ b32 UseMMX = false;
 
 static i32 cpuid()
 {
+#ifdef _MSC_VER
     int values[4];
     __cpuid(values, 1);
     return values[3];
+#else
+    unsigned int eax = 0;
+    unsigned int ebx = 0;
+    unsigned int ecx = 0;
+    unsigned int edx = 0;
+
+    return __get_cpuid(1, &eax, &ebx, &ecx, &edx) ? static_cast<i32>(edx) : 0;
+#endif
 }
 
 initHaveMMX::initHaveMMX()

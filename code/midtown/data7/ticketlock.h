@@ -29,6 +29,7 @@ using ThreadId = u32;
 #        define ThisThreadId() __readfsdword(0x24)
 #    endif
 #else
+#    include <immintrin.h>
 #    include <thread>
 using ThreadId = std::thread::id;
 #    define ThisThreadId() std::this_thread::get_id()

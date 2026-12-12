@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include <cstring>
+
 #include <mem/cmd_param.h>
 #include <mem/macros.h>
 

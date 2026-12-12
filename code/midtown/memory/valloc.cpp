@@ -20,9 +20,8 @@ define_dummy_symbol(memory_valloc);
 
 #include "valloc.h"
 
-#include "core/minwin.h"
-
 #include "allocator.h"
+#include "core/virtual_memory.h"
 
 asSafeHeap SAFEHEAP {};
 
@@ -33,16 +32,15 @@ asSafeHeap::~asSafeHeap()
 
 void asSafeHeap::Init(isize heap_size, i32 num_heaps)
 {
-    SYSTEM_INFO sys_info;
-    GetSystemInfo(&sys_info);
-
-    heap_size = (heap_size + sys_info.dwAllocationGranularity - 1) & -isize(sys_info.dwAllocationGranularity);
+    const isize allocation_granularity = static_cast<isize>(platform::AllocationGranularity());
+    heap_size = (heap_size + allocation_granularity - 1) & -allocation_granularity;
 
     heap_size_ = heap_size;
     num_heaps_ = (num_heaps > 1) ? num_heaps : 0;
 
-    heap_ = static_cast<u8*>(VirtualAlloc(nullptr, heap_size * (num_heaps_ ? num_heaps_ : 1),
-        num_heaps_ ? MEM_RESERVE : MEM_COMMIT, num_heaps_ ? PAGE_NOACCESS : PAGE_READWRITE));
+    heap_ = static_cast<u8*>(platform::AllocatePages(heap_size_ * (num_heaps_ ? num_heaps_ : 1), !num_heaps_));
+    if (!heap_)
+        Quitf("Failed to allocate safe heap.");
 
     Activate();
 }
@@ -53,10 +51,8 @@ void asSafeHeap::Kill()
     {
         Deactivate();
 
-        if (num_heaps_)
-        {
-            VirtualFree(heap_, 0, MEM_RELEASE);
-        }
+        if (!platform::FreePages(heap_, heap_size_ * (num_heaps_ ? num_heaps_ : 1)))
+            Errorf("Failed to release safe heap.");
 
         heap_ = nullptr;
     }
@@ -88,7 +84,8 @@ void asSafeHeap::Activate()
 
     if (num_heaps_)
     {
-        VirtualAlloc(current_heap_, heap_size_, MEM_COMMIT, PAGE_READWRITE);
+        if (!platform::CommitPages(current_heap_, heap_size_))
+            Quitf("Failed to commit safe heap.");
     }
 
     ALLOCATOR.Init(current_heap_, heap_size_);
@@ -100,9 +97,8 @@ void asSafeHeap::Deactivate()
 
     if (num_heaps_)
     {
-        // VirtualFree without the MEM_RELEASE flag may free memory but not address descriptors
-        ARTS_MSVC_DIAGNOSTIC_IGNORED(6250);
-        VirtualFree(current_heap_, heap_size_, MEM_DECOMMIT);
+        if (!platform::DecommitPages(current_heap_, heap_size_))
+            Errorf("Failed to decommit safe heap.");
     }
 
     current_heap_ = 0;

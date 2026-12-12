@@ -18,12 +18,11 @@
 
 #pragma once
 
-#include <intrin.h>
-
 #ifdef _MSC_VER
+#    include <intrin.h>
 #    define ArReturnAddress() _ReturnAddress()
 #else
-#    define ArReturnAddress() __builtin_return_address()
+#    define ArReturnAddress() __builtin_return_address(0)
 #endif
 
 void* arts_calloc(std::size_t num, std::size_t size);

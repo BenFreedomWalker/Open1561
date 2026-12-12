@@ -20,7 +20,11 @@
 
 #include "glcontext.h"
 
-#include "core/minwin.h"
+#include "core/virtual_memory.h"
+
+#ifdef _WIN32
+#    include "core/minwin.h"
+#endif
 
 #include <glad/glad.h>
 
@@ -239,7 +243,9 @@ void agiGLPersistentStreamBuffer::Unmap(usize offset, usize length)
 agiGLAMDPinnedStreamBuffer::agiGLAMDPinnedStreamBuffer(usize capacity)
     : agiGLMappedRingStreamBuffer(capacity)
 {
-    Mapping = VirtualAlloc(NULL, Capacity, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    Mapping = platform::AllocatePages(Capacity, true);
+    if (!Mapping)
+        Abortf("Failed to allocate pinned stream buffer.");
 
     glBindBuffer(GL_EXTERNAL_VIRTUAL_MEMORY_BUFFER_AMD, Buffer);
     glBufferData(GL_EXTERNAL_VIRTUAL_MEMORY_BUFFER_AMD, Capacity, Mapping, GL_STREAM_DRAW);
@@ -252,7 +258,8 @@ agiGLAMDPinnedStreamBuffer::~agiGLAMDPinnedStreamBuffer()
 {
     WaitForAll();
 
-    VirtualFree(Mapping, 0, MEM_RELEASE);
+    if (Mapping && !platform::FreePages(Mapping, Capacity))
+        Errorf("Failed to release pinned stream buffer.");
 }
 
 agiGLMapUnsafeStreamBuffer::agiGLMapUnsafeStreamBuffer(usize capacity)
@@ -266,6 +273,7 @@ agiGLMapUnsafeStreamBuffer::agiGLMapUnsafeStreamBuffer(usize capacity)
     Mapping = glMapBuffer(GL_ARRAY_BUFFER, GL_WRITE_ONLY);
     glUnmapBuffer(GL_ARRAY_BUFFER);
 
+#ifdef _WIN32
     if (MEMORY_BASIC_INFORMATION info; VirtualQuery(Mapping, &info, sizeof(info)))
     {
         // info.State == MEM_COMMIT; // 0x1000
@@ -279,4 +287,5 @@ agiGLMapUnsafeStreamBuffer::agiGLMapUnsafeStreamBuffer(usize capacity)
             Warningf("Unexpected mapping state, this may crash");
         }
     }
+#endif
 }

@@ -20,9 +20,12 @@ define_dummy_symbol(data7_timer);
 
 #include "timer.h"
 
-#include "core/minwin.h"
-
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_thread.h>
 #include <SDL3/SDL_timer.h>
+
+#include <immintrin.h>
+#include <thread>
 
 // https://randomascii.wordpress.com/2012/06/05/in-praise-of-idleness/
 // https://randomascii.wordpress.com/2013/04/02/sleep-variation-investigated/
@@ -51,52 +54,44 @@ f32 Timer::WaitUntil(f32 target)
 
         if (wait >= 0.0015f) // 1.5 ms
         {
-            // Sleep is generally accurate to at least ~15.6 ms (1000 ms / 64).
-            // timeBeginPeriod(1) increases this to ~0.97 ms (1000 ms / 1024).
-            // Fugde the last 1-1.5 ms just in case.
+            // Leave the final millisecond to the short-wait loop.
             SDL_Delay(static_cast<i32>((wait - 0.001f) * 1000.0f));
         }
         else
         {
-            // If there is more than 1 ms left, try yielding.
-            // If that fails, or there is less time, busy loop.
-            if ((wait <= 0.001f) || !SwitchToThread()) // 1 ms
+            // Yield when more than 1 ms remains; spin for the final millisecond.
+            if (wait > 0.001f) // 1 ms
+            {
+                std::this_thread::yield();
+            }
+            else
             {
                 for (u32 count = static_cast<u32>(wait * 1000000.0f); count; --count)
                 {
-                    YieldProcessor();
-                    YieldProcessor();
-                    YieldProcessor();
-                    YieldProcessor();
-                    YieldProcessor();
-                    YieldProcessor();
-                    YieldProcessor();
-                    YieldProcessor();
+                    _mm_pause();
+                    _mm_pause();
+                    _mm_pause();
+                    _mm_pause();
+                    _mm_pause();
+                    _mm_pause();
+                    _mm_pause();
+                    _mm_pause();
                 }
             }
         }
     }
 }
 
-static u32 TimerOldPriorityClass = 0;
-static u32 TimerOldPriority = 0;
-
 void Timer::BeginBenchmark()
 {
-    TimerOldPriorityClass = GetPriorityClass(GetCurrentProcess());
-    TimerOldPriority = GetThreadPriority(GetCurrentThread());
-
-    if (!SetPriorityClass(GetCurrentProcess(), REALTIME_PRIORITY_CLASS))
-        Errorf("SetPriorityClass failed.");
-
-    if (!SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL))
-        Errorf("SetThreadPriority failed.");
+    if (!SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL))
+        Errorf("SDL_SetCurrentThreadPriority failed: %s", SDL_GetError());
 }
 
 void Timer::EndBenchmark()
 {
-    SetPriorityClass(GetCurrentProcess(), TimerOldPriorityClass);
-    SetThreadPriority(GetCurrentThread(), TimerOldPriority);
+    if (!SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_NORMAL))
+        Errorf("SDL_SetCurrentThreadPriority failed: %s", SDL_GetError());
 }
 
 void Timer::Sleep(i32 ms)

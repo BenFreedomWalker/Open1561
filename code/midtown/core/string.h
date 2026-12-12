@@ -19,6 +19,7 @@
 #pragma once
 
 #include <cstdarg>
+#include <cstring>
 
 #include "memory/stub.h"
 

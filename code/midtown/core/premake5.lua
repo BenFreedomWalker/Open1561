@@ -17,6 +17,8 @@ arts_component "core"
         "defines.h",
         "minwin.h",
         "platform.h",
+        "virtual_memory.cpp",
+        "virtual_memory.h",
         "noncopyable.h",
         "refcount.h",
         "tuple.h",
