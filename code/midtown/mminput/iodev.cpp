@@ -25,7 +25,9 @@ define_dummy_symbol(mminput_iodev);
 #include "input.h"
 #include "localize.h"
 
+#if defined(_WIN32)
 #include "core/minwin.h"
+#endif
 
 b32 mmIODev::operator==(eqEvent* event)
 {
@@ -162,8 +164,12 @@ b32 ConvertDItoString(i32 vsc, char* buffer, i32 buflen)
 {
     u32 lparam = ((vsc & 0x7F) << 16) | ((vsc & 0x80) << 17);
 
+#if defined(_WIN32)
     if (GetKeyNameTextA(lparam, buffer, buflen))
         return true;
+#else
+    (void) lparam;
+#endif
 
     arts_sprintf(buffer, buflen, "Key #%x", vsc);
     return false;
