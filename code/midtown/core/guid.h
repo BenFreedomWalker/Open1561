@@ -31,3 +31,5 @@ struct GUID
             static const GUID name = {d1, d2, d3, {b1, b2, b3, b4, b5, b6, b7, b8}}
 #    endif
 #endif
+
+static_assert(sizeof(GUID) == 16, "GUID must retain the Windows 16-byte layout");
