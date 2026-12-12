@@ -20,5 +20,7 @@ arts_component "pcwindis"
         files {
             "pcwindis.cpp",
             "pcwindis.h",
+            "setupdata.cpp",
+            "setupdata.h",
         }
     filter {}
