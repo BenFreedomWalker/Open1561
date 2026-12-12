@@ -799,7 +799,7 @@ b32 mmGame::Init()
             // Player->HudMap.AiMap = &AIMAP;
 
             if (!MMSTATE.NetworkStatus && AiAudMgr())
-                AiAudMgr()->PlayerSpeed = &Player->Car.Sim.Speed;
+                AiAudMgr()->SetPlayerSpeed(&Player->Car.Sim.Speed);
         }
 
         Loader()->EndTask();

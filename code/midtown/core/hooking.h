@@ -30,6 +30,13 @@ struct type_identity
 template <typename T>
 using type_identity_t = typename type_identity<T>::type;
 
+#if defined(_MSC_VER)
+#    define mem_offset_field_property(OFFSET, TYPE, NAME) \
+        __declspec(property(get = Get##NAME, put = Set##NAME)) TYPE NAME
+#else
+#    define mem_offset_field_property(OFFSET, TYPE, NAME)
+#endif
+
 #define mem_offset_field(OFFSET, TYPE, NAME)                                              \
     MEM_STRONG_INLINE typename std::add_lvalue_reference<TYPE>::type Get##NAME() noexcept \
     {                                                                                     \
@@ -40,7 +47,7 @@ using type_identity_t = typename type_identity<T>::type;
     {                                                                                     \
         return Get##NAME() = std::forward<T>(value);                                      \
     }                                                                                     \
-    __declspec(property(get = Get##NAME, put = Set##NAME)) TYPE NAME
+    mem_offset_field_property(OFFSET, TYPE, NAME)
 
 template <typename T>
 struct unconst

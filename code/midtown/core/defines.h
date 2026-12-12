@@ -38,7 +38,11 @@
 #ifdef ARTS_STANDALONE
 #    define ARTS_EXPORT
 #else
-#    define ARTS_EXPORT __declspec(dllexport)
+#    if defined(_MSC_VER)
+#        define ARTS_EXPORT __declspec(dllexport)
+#    else
+#        define ARTS_EXPORT __attribute__((visibility("default")))
+#    endif
 #endif
 
 #ifndef ARTS_FUNCTION
@@ -59,9 +63,15 @@
 #    define ARTS_LINE ARTS_CONCAT(__LINE__, L) // Workaround Edit and Continue
 #endif
 
-#define ARTS_CDECL __cdecl
-#define ARTS_STDCALL __stdcall
-#define ARTS_FASTCALL __fastcall
+#if defined(_MSC_VER)
+#    define ARTS_CDECL __cdecl
+#    define ARTS_STDCALL __stdcall
+#    define ARTS_FASTCALL __fastcall
+#else
+#    define ARTS_CDECL
+#    define ARTS_STDCALL
+#    define ARTS_FASTCALL
+#endif
 
 #if _MSC_VER > 1400
 #    include <sal.h>
