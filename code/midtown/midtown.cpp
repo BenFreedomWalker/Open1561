@@ -80,6 +80,7 @@ define_dummy_symbol(midtown);
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_log.h>
+#include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_system.h>
 #include <SDL3/SDL_version.h>
@@ -125,12 +126,21 @@ static void GameCloseCallback()
     MMSTATE.Shutdown = true;
 }
 
+static void ShowPlatformMessage(const char* message, bool error = true)
+{
+#if defined(_WIN32)
+    MessageBoxA(NULL, message, APPTITLE, error ? MB_ICONERROR : MB_OK);
+#else
+    SDL_ShowSimpleMessageBox(error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION, APPTITLE, message, nullptr);
+#endif
+}
+
 static void CheckSystem()
 {
     if (HANDLE mutex = CreateMutexA(NULL, FALSE, "MidtownMadnessMutex");
         (mutex == NULL) || (WaitForSingleObject(mutex, 1) != WAIT_OBJECT_0))
     {
-        MessageBoxA(NULL, LOC_STR(MM_IDS_ALREADY_RUNNING), APPTITLE, MB_ICONERROR);
+        ShowPlatformMessage(LOC_STR(MM_IDS_ALREADY_RUNNING));
         Quit();
     }
 
@@ -141,7 +151,7 @@ static void CheckSystem()
 
         if (memory.ullAvailPageFile + memory.ullAvailPhys < (80 << 20))
         {
-            MessageBoxA(NULL, LOC_STR(MM_IDS_LOW_MEMORY), APPTITLE, MB_ICONERROR);
+            ShowPlatformMessage(LOC_STR(MM_IDS_LOW_MEMORY));
             Quit();
         }
     }
@@ -150,7 +160,7 @@ static void CheckSystem()
     {
         if (free_bytes.QuadPart < (128 << 10))
         {
-            MessageBoxA(NULL, LOC_STR(MM_IDS_LOW_DISK), APPTITLE, MB_OK);
+            ShowPlatformMessage(LOC_STR(MM_IDS_LOW_DISK), false);
         }
     }
 }
@@ -501,7 +511,7 @@ static void MainPhase(i32 argc, char** argv)
             if (MMSTATE.GameState == mmGameState::Menus)
                 Quitf("Can't start UI, this should never happen.");
 
-            MessageBoxA(NULL, LOC_STR(MM_IDS_LOW_VRAM), APPTITLE, MB_ICONERROR);
+            ShowPlatformMessage(LOC_STR(MM_IDS_LOW_VRAM));
             MMSTATE.GameState = mmGameState::Menus;
             return;
         }
@@ -943,7 +953,7 @@ Ptr<agiPipeline> CreatePipeline(i32 argc, char** argv)
             pipe->EndAllGfx();
             pipe = nullptr;
 
-            MessageBoxA(NULL, LOC_STR(MM_IDS_GRAPHICS_ERROR), APPTITLE, MB_ICONERROR);
+            ShowPlatformMessage(LOC_STR(MM_IDS_GRAPHICS_ERROR));
 
             pipe = as_ptr sdlCreatePipeline(argc, argv);
             pipe->SetRes(640, 480);
@@ -962,7 +972,7 @@ Ptr<agiPipeline> CreatePipeline(i32 argc, char** argv)
 
         if (pipe->Validate())
         {
-            MessageBoxA(NULL, LOC_STR(MM_IDS_REDETECT_VIDEO), APPTITLE, MB_ICONERROR);
+            ShowPlatformMessage(LOC_STR(MM_IDS_REDETECT_VIDEO));
             Quit();
         }
     }
