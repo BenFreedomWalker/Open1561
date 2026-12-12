@@ -21,7 +21,6 @@ define_dummy_symbol(pcwindis_dxinit);
 #include "dxinit.h"
 
 #include "dxsetup.h"
-#include "pcwindis.h"
 #include "sdldinput.h"
 #include "setupdata.h"
 
