@@ -76,6 +76,10 @@ define_dummy_symbol(midtown);
 #    include <sys/resource.h>
 #    include <unistd.h>
 #    include <glob.h>
+#    include <fcntl.h>
+#    include <sys/file.h>
+#    include <sys/statvfs.h>
+#    include <sys/sysinfo.h>
 #endif
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
@@ -137,6 +141,7 @@ static void ShowPlatformMessage(const char* message, bool error = true)
 
 static void CheckSystem()
 {
+#if defined(_WIN32)
     if (HANDLE mutex = CreateMutexA(NULL, FALSE, "MidtownMadnessMutex");
         (mutex == NULL) || (WaitForSingleObject(mutex, 1) != WAIT_OBJECT_0))
     {
@@ -159,10 +164,45 @@ static void CheckSystem()
     if (ULARGE_INTEGER free_bytes; GetDiskFreeSpaceExA(NULL, &free_bytes, NULL, NULL))
     {
         if (free_bytes.QuadPart < (128 << 10))
-        {
             ShowPlatformMessage(LOC_STR(MM_IDS_LOW_DISK), false);
+    }
+#else
+    static int mutex_fd = -1;
+    if (mutex_fd < 0)
+    {
+        mutex_fd = open("/tmp/Open1560.lock", O_CREAT | O_RDWR, 0600);
+        if (mutex_fd < 0 || flock(mutex_fd, LOCK_EX | LOCK_NB) != 0)
+        {
+            ShowPlatformMessage(LOC_STR(MM_IDS_ALREADY_RUNNING));
+            Quit();
         }
     }
+
+    struct sysinfo memory {};
+    if (sysinfo(&memory) == 0)
+    {
+        const unsigned long long available_ram = static_cast<unsigned long long>(memory.freeram) * memory.mem_unit;
+        const unsigned long long available_swap = static_cast<unsigned long long>(memory.freeswap) * memory.mem_unit;
+        const unsigned long long available_virtual = available_ram + available_swap;
+
+        Displayf("Avail Phys: %lldM  Avail Page: %lldM  Avail addr: %lldM", available_ram >> 20,
+            available_swap >> 20, available_virtual >> 20);
+
+        if (available_virtual < (80ULL << 20))
+        {
+            ShowPlatformMessage(LOC_STR(MM_IDS_LOW_MEMORY));
+            Quit();
+        }
+    }
+
+    struct statvfs disk {};
+    if (statvfs(".", &disk) == 0)
+    {
+        const unsigned long long free_bytes = static_cast<unsigned long long>(disk.f_bavail) * disk.f_frsize;
+        if (free_bytes < (128ULL << 10))
+            ShowPlatformMessage(LOC_STR(MM_IDS_LOW_DISK), false);
+    }
+#endif
 }
 
 struct ArchiveFileList
