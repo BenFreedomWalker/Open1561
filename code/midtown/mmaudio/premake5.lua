@@ -2,14 +2,10 @@ arts_component "mmaudio"
     files {
         "audstream.cpp",
         "audstream.h",
-        "cd.cpp",
-        "cd.h",
         "crevbuf.cpp",
         "crevbuf.h",
         "creverb.cpp",
         "creverb.h",
-        "dsglobal.cpp",
-        "dsglobal.h",
         "dupbufcreator.cpp",
         "dupbufcreator.h",
         "eaxguid.cpp",
@@ -18,8 +14,6 @@ arts_component "mmaudio"
         "head.h",
         "manager.cpp",
         "manager.h",
-        "mixer.cpp",
-        "mixer.h",
         "mmvoicecommentary.cpp",
         "mmvoicecommentary.h",
         "sound.cpp",
@@ -29,3 +23,14 @@ arts_component "mmaudio"
         "streamobj.cpp",
         "streamobj.h",
     }
+
+filter "platforms:Win32"
+    files {
+        "cd.cpp",
+        "cd.h",
+        "dsglobal.cpp",
+        "dsglobal.h",
+        "mixer.cpp",
+        "mixer.h",
+    }
+filter {}
