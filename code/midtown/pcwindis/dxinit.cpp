@@ -82,9 +82,10 @@ void dxiDirectInputCreate()
         }
     }
 
-#if DIRECTINPUT_VERSION != 0x0500
-#    error Unsupported
-#endif
+#if defined(_WIN32)
+#    if DIRECTINPUT_VERSION != 0x0500
+#        error Unsupported
+#    endif
 
     HMODULE hdinput = LoadLibraryA("dinput.dll");
 
@@ -96,6 +97,9 @@ void dxiDirectInputCreate()
 
     if (err != 0)
         Quitf("DirectInputCreate failed, code %x", err);
+#else
+    Quitf("SDL gamepad initialization failed");
+#endif
 }
 
 static mem::cmd_param PARAM_integrated {"integrated"};
@@ -128,6 +132,7 @@ void dxiInit(const char* title, i32 argc, char** argv)
 
 #undef ARG
 
+#if defined(_WIN32)
     // FIXME: Make these part of the actual exe
     {
         bool use_gpu = !PARAM_integrated.get_or(false);
@@ -141,6 +146,7 @@ void dxiInit(const char* title, i32 argc, char** argv)
         if (auto NvOptimusEnablement = GetProcAddress(hInstance, "NvOptimusEnablement"))
             *reinterpret_cast<DWORD*>(NvOptimusEnablement) = use_gpu;
     }
+#endif
 
     dxiRendererType type = GetRendererInfo().Type;
 
@@ -197,9 +203,13 @@ void dxiWindowCreate(const char* title, dxiRendererType type)
         Quitf("Failed to create main window: %s", SDL_GetError());
     }
 
+#if defined(_WIN32)
     hwndMain =
         (HWND) SDL_GetPointerProperty(SDL_GetWindowProperties(g_MainWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
     ArAssert(hwndMain != NULL, "Failed to get native window handle");
+#else
+    hwndMain = nullptr;
+#endif
 
     SDL_RaiseWindow(g_MainWindow);
 }
