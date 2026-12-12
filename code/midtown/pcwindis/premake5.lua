@@ -20,6 +20,8 @@ arts_component "pcwindis"
         files {
             "dxinit.cpp",
             "dxinit.h",
+            "dxsetup.cpp",
+            "dxsetup.h",
             "pcwindis.cpp",
             "pcwindis.h",
             "setupdata.cpp",
