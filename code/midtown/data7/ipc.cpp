@@ -22,30 +22,88 @@ define_dummy_symbol(data7_ipc);
 
 #include "memory/stack.h"
 
-#include "core/minwin.h"
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_thread.h>
+
+#include <new>
+#include <thread>
 
 b32 SynchronousMessageQueues = false;
 
+namespace
+{
+    struct ipcThreadStart
+    {
+        ulong(ARTS_STDCALL* Start)(void*);
+        void* Param;
+    };
+
+    struct ipcThreadHandle
+    {
+        SDL_Thread* Thread;
+    };
+
+    int SDLCALL ipcThreadEntry(void* data)
+    {
+        auto* start = static_cast<ipcThreadStart*>(data);
+        const ulong result = start->Start(start->Param);
+        delete start;
+        return static_cast<int>(result);
+    }
+}
+
 usize ipcCreateThread(ulong(ARTS_STDCALL* start)(void*), void* param, ulong* thread_id)
 {
-    return reinterpret_cast<usize>(CreateThread(nullptr, 0, start, param, 0, thread_id));
+    auto* entry = new (std::nothrow) ipcThreadStart {start, param};
+    auto* handle = new (std::nothrow) ipcThreadHandle {};
+    if (!entry || !handle)
+    {
+        delete entry;
+        delete handle;
+        Quitf("Failed to allocate IPC thread state.");
+    }
+
+    handle->Thread = SDL_CreateThread(ipcThreadEntry, "Open1560 IPC", entry);
+    if (!handle->Thread)
+    {
+        delete entry;
+        delete handle;
+        Quitf("Failed to create IPC thread: %s", SDL_GetError());
+    }
+
+    if (thread_id)
+        *thread_id = static_cast<ulong>(SDL_GetThreadID(handle->Thread));
+
+    return reinterpret_cast<usize>(handle);
 }
 
 void ipcWaitThreadExit(usize thread)
 {
     if (thread)
-        WaitForSingleObject(reinterpret_cast<HANDLE>(thread), INFINITE);
+    {
+        auto* handle = reinterpret_cast<ipcThreadHandle*>(thread);
+        if (handle->Thread)
+        {
+            SDL_WaitThread(handle->Thread, nullptr);
+            handle->Thread = nullptr;
+        }
+    }
 }
 
 void ipcDeleteThread(usize thread)
 {
     if (thread)
-        CloseHandle(reinterpret_cast<HANDLE>(thread));
+    {
+        auto* handle = reinterpret_cast<ipcThreadHandle*>(thread);
+        if (handle->Thread)
+            SDL_WaitThread(handle->Thread, nullptr);
+        delete handle;
+    }
 }
 
 void ipcYield()
 {
-    Sleep(0);
+    std::this_thread::yield();
 }
 
 ipcMessageQueue::ipcMessageQueue() = default;

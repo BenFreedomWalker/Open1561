@@ -128,7 +128,10 @@ inline Callback::Callback(void (*func)()) noexcept
           func)) // cdecl to fastcall - func can safely ignore the two arguments passed in ecx and edx
 {}
 #else
-#    error This optimisation might not be valid
+template <>
+inline Callback::Callback(void (*func)()) noexcept
+    : Callback([func] { func(); })
+{}
 #endif
 
 inline void Callback::Call(void* param)

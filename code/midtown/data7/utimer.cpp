@@ -21,12 +21,10 @@ define_dummy_symbol(data7_utimer);
 #include "utimer.h"
 #include "timer.h"
 
-#include "core/minwin.h"
-
 static i32 utimer_mode = 1;
 f32 ut2float = 0.0f;
 
-#define ARTS_RDTSC() static_cast<utimer_t>(__rdtsc())
+#define ARTS_RDTSC() static_cast<utimer_t>(Timer::Ticks())
 
 utimer_t adjust_utimer(f32 elapsed, utimer_t prev)
 {
@@ -50,19 +48,11 @@ static ARTS_NOINLINE utimer_t init_utimer()
     if (utimer_mode == 2)
         return 0;
 
-    __try
-    {
-        Timer t;
-        utimer_t start = ARTS_RDTSC();
+    Timer t;
+    utimer_t start = ARTS_RDTSC();
 
-        Timer::Sleep(100);
-        adjust_utimer(t.Time(), start);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        utimer_mode = 2;
-        return 0;
-    }
+    Timer::Sleep(100);
+    adjust_utimer(t.Time(), start);
 
     utimer_mode = 0;
     return ARTS_RDTSC();
