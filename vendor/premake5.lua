@@ -56,7 +56,11 @@ function includeSDL3()
 end
 
 function linkSDL3()
-    links { path.join(SDL3_DIR, "lib/x86/SDL3.lib") }
+    filter "platforms:Win32"
+        links { path.join(SDL3_DIR, "lib/x86/SDL3.lib") }
+    filter "platforms:Linux32"
+        links { "SDL3" }
+    filter {}
 end
 
 project "glad"
