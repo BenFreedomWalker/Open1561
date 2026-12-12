@@ -50,7 +50,7 @@ static bool dxiShowMessage(const char* message, const char* title, bool confirm)
     };
     const SDL_MessageBoxData data {
         SDL_MESSAGEBOX_INFORMATION, nullptr, title, message,
-        static_cast<int>(std::size(buttons)), buttons, nullptr
+        2, buttons, nullptr
     };
     int button = 0;
     return SDL_ShowMessageBox(&data, &button) == 0 && button == 1;
