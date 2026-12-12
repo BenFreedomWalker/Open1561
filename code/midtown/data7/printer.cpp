@@ -20,8 +20,12 @@ define_dummy_symbol(data7_printer);
 
 #include "printer.h"
 
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 
 #include "core/platform.h"
 
@@ -96,8 +100,8 @@ void PErrorf(ARTS_FORMAT_STRING const char* format, ...)
     arts_vsprintf(buffer, format, va);
     va_end(va);
 
-    char error[256];
-    Errorf("%s: %s", (strerror_s(error, errno) == 0) ? error : "Unknown Error", buffer);
+    const char* error = std::strerror(errno);
+    Errorf("%s: %s", error ? error : "Unknown Error", buffer);
 }
 
 void PDebug(ARTS_FORMAT_STRING const char* format, ...)
@@ -108,8 +112,8 @@ void PDebug(ARTS_FORMAT_STRING const char* format, ...)
     arts_vsprintf(buffer, format, va);
     va_end(va);
 
-    char error[256];
-    Warningf("%s: %s", (strerror_s(error, errno) == 0) ? error : "Unknown Error", buffer);
+    const char* error = std::strerror(errno);
+    Warningf("%s: %s", error ? error : "Unknown Error", buffer);
 }
 
 [[noreturn]] void Abortf(ARTS_FORMAT_STRING const char* format, ...)
@@ -122,6 +126,7 @@ void PDebug(ARTS_FORMAT_STRING const char* format, ...)
     ArAbort();
 }
 
+#ifdef _WIN32
 static HANDLE DebugLogFile = INVALID_HANDLE_VALUE;
 
 const char* PrinterPrefixes[5] {
@@ -314,6 +319,155 @@ void LogToConsole()
         freopen_s(&f, "CONOUT$", "w", stderr);
     }
 }
+#else
+static std::FILE* DebugLogFile = nullptr;
+
+const char* PrinterPrefixes[5] {
+    "",
+    "WARNING: ",
+    "ERROR: ",
+    "FATAL ERROR: ",
+    "ABORT: ",
+};
+
+void DefaultPrinter(i32 level, const char* format, std::va_list args)
+{
+    char buffer[4096];
+    arts_strcpy(buffer, PrinterPrefixes[level]);
+    arts_vsprintf(buffer + std::strlen(buffer), ARTS_SIZE(buffer) - std::strlen(buffer), format, args);
+
+#ifdef ARTS_DEV_BUILD
+    arts_strncpy(MessageFifo[MessageFirst++ % ARTS_SIZE(MessageFifo)], buffer, ARTS_SIZE(MessageFifo[0]) - 1);
+#endif
+
+    arts_strcat(buffer, "\n");
+
+    if (EnableNormalOutput)
+    {
+        std::fputs(buffer, stdout);
+        std::fflush(stdout);
+    }
+
+    if (DebugLogFile)
+    {
+        std::fputs(buffer, DebugLogFile);
+        if (level >= 3)
+            std::fflush(DebugLogFile);
+    }
+    else if (EnableDebugOutput)
+    {
+        std::fputs(buffer, stderr);
+    }
+
+    if (level >= 3)
+    {
+        StackTraceback(16, 2);
+        std::terminate();
+    }
+}
+
+void LogToFile()
+{
+    if (DebugLogFile)
+        return;
+
+    std::time_t now;
+    std::time(&now);
+
+    std::tm local_time {};
+    if (!localtime_r(&now, &local_time))
+        return LogToFile("Open1560.log");
+
+    char machine_name[128];
+    GetMachineName(machine_name, ARTS_SIZE(machine_name));
+
+    const auto filename = arts_formatf<128>("%s-%04d%02d%02d-%02d%02d%02d.log", machine_name,
+        local_time.tm_year + 1900, local_time.tm_mon + 1, local_time.tm_mday, local_time.tm_hour, local_time.tm_min,
+        local_time.tm_sec);
+    LogToFile(filename);
+}
+
+void LogToFile(const char* file)
+{
+    if (DebugLogFile)
+        return;
+
+    std::FILE* lock_file = std::fopen("MM.LOCK", "r+b");
+    if (!lock_file)
+        lock_file = std::fopen("MM.LOCK", "w+b");
+
+    if (lock_file)
+    {
+        std::fseek(lock_file, 0, SEEK_END);
+        if (std::ftell(lock_file) == 15)
+        {
+            Warningf("Lock file detected. Saving log");
+
+            char time_string[15];
+            std::rewind(lock_file);
+            if (std::fread(time_string, 1, sizeof(time_string), lock_file) == sizeof(time_string))
+            {
+                std::error_code error;
+                std::filesystem::create_directories("crashes", error);
+                if (!error)
+                {
+                    const auto previous_log = arts_formatf<256>("crashes/Open1560-%.15s.log", time_string);
+                    std::filesystem::rename(file, previous_log.get(), error);
+                }
+
+                if (error)
+                    Warningf("Failed to save log file: %s", error.message().c_str());
+            }
+            else
+            {
+                Warningf("Failed to read lock file timestamp");
+            }
+        }
+
+        const std::time_t now = std::time(nullptr);
+        std::tm local_time {};
+        char open_time[16] {};
+
+        if (localtime_r(&now, &local_time) && std::strftime(open_time, sizeof(open_time), "%G%m%d-%H%M%S", &local_time))
+        {
+            std::rewind(lock_file);
+            std::fwrite(open_time, 1, 15, lock_file);
+            std::fflush(lock_file);
+        }
+
+        std::fclose(lock_file);
+    }
+    else
+    {
+        Warningf("Failed to create lock file: %s", std::strerror(errno));
+    }
+
+    DebugLogFile = std::fopen(file, "wb");
+    if (!DebugLogFile)
+    {
+        std::fprintf(stderr, "OUTPUT LOG FILE CREATE FAILED: %s\n", std::strerror(errno));
+    }
+    else
+    {
+        std::fprintf(stderr, "Logging output to file '%s'.\n", file);
+    }
+}
+
+void CloseLogFile()
+{
+    if (DebugLogFile)
+    {
+        std::fflush(DebugLogFile);
+        std::fclose(DebugLogFile);
+        DebugLogFile = nullptr;
+    }
+
+    std::remove("MM.LOCK");
+}
+
+void LogToConsole()
+{}
+#endif
 
 void Quit(const char* message)
 {
