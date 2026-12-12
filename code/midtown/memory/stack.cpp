@@ -20,13 +20,22 @@ define_dummy_symbol(memory_stack);
 
 #include "stack.h"
 
-#include "core/minwin.h"
 #include "memory/allocator.h"
 #include "stream/stream.h"
 
-#include <DbgHelp.h>
-#include <intrin.h>
+#ifdef _WIN32
+#    include "core/minwin.h"
+#    include <DbgHelp.h>
+#    include <intrin.h>
+#else
+#    include <cxxabi.h>
+#    include <execinfo.h>
+#    include <dlfcn.h>
+#    include <cstdlib>
+#    include <cstdio>
+#endif
 
+#ifdef _WIN32
 struct MapSymbol
 {
     char* Name {};
@@ -198,8 +207,9 @@ static void InitDebugSymbols()
         MapSymbolsLoaded = true;
     }
 }
+#endif
 
-void DumpStackTraceback(i32* frames, i32 count)
+void DumpStackTraceback(isize* frames, i32 count)
 {
     for (i32 i = 0; i < count; ++i)
     {
@@ -211,6 +221,7 @@ void DumpStackTraceback(i32* frames, i32 count)
 
 void LookupAddress(char* buffer, usize buflen, usize address)
 {
+#ifdef _WIN32
     InitDebugSymbols();
 
     if (const MapSymbol* entry = LookupMapSymbol(address))
@@ -264,8 +275,26 @@ void LookupAddress(char* buffer, usize buflen, usize address)
     }
 
     arts_sprintf(buffer, buflen, "0x%08zX (Unknown)", address);
+#else
+    Dl_info info {};
+    if (dladdr(reinterpret_cast<void*>(address), &info) && info.dli_sname)
+    {
+        int status = 0;
+        char* demangled = abi::__cxa_demangle(info.dli_sname, nullptr, nullptr, &status);
+        const char* name = (status == 0 && demangled) ? demangled : info.dli_sname;
+        const usize symbol_address = reinterpret_cast<usize>(info.dli_saddr);
+
+        std::snprintf(buffer, buflen, "0x%08zX (%s + 0x%zX)", address, name,
+            symbol_address ? address - symbol_address : 0);
+        std::free(demangled);
+        return;
+    }
+
+    std::snprintf(buffer, buflen, "0x%08zX (Unknown)", address);
+#endif
 }
 
+#ifdef _WIN32
 ARTS_NOINLINE i32 StackTraceback(i32 depth, isize* frames, i32 skipped, _CONTEXT* context_record)
 {
     InitDebugSymbols();
@@ -304,6 +333,20 @@ ARTS_NOINLINE i32 StackTraceback(i32 depth, isize* frames, i32 skipped)
 
     return StackTraceback(depth, frames, skipped, &context);
 }
+#else
+ARTS_NOINLINE i32 StackTraceback(i32 depth, isize* frames, i32 skipped)
+{
+    void* trace[128];
+    const i32 capture_depth = std::min(depth + skipped + 1, ARTS_SSIZE32(trace));
+    const i32 frame_count = backtrace(trace, capture_depth);
+    i32 num_frames = 0;
+
+    for (i32 i = skipped + 1; i < frame_count && num_frames < depth; ++i)
+        frames[num_frames++] = reinterpret_cast<usize>(trace[i]);
+
+    return num_frames;
+}
+#endif
 
 ARTS_NOINLINE void StackTraceback(i32 depth)
 {
@@ -317,6 +360,7 @@ ARTS_NOINLINE void StackTraceback(i32 depth, i32 skipped)
     DumpStackTraceback(frames, num_frames);
 }
 
+#ifdef _WIN32
 static const char* GetExceptionCodeString(DWORD code)
 {
     switch (code)
@@ -391,6 +435,7 @@ i32 ExceptionFilter(_EXCEPTION_POINTERS* exception)
 
     return catch_exception ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH;
 }
+#endif
 
 // ?DebugLogStream@@3PAVStream@@A
 Stream* DebugLogStream = nullptr;
@@ -404,7 +449,7 @@ void DebugLogInit(b32 reading)
         return;
 
     DebugLogReading = reading;
-    DebugLogStream = as_raw arts_fopen("c:\\debug.log", reading ? "r" : "w");
+    DebugLogStream = as_raw arts_fopen("debug.log", reading ? "r" : "w");
 }
 
 void DebugLogShutdown()

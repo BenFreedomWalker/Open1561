@@ -469,7 +469,8 @@ i32 Stream::AlignSize()
 i32 Stream::GetError(char* buf, isize buf_len)
 {
     i32 error = errno;
-    strerror_s(buf, usize(buf_len), error);
+    if (buf_len > 0)
+        std::snprintf(buf, static_cast<usize>(buf_len), "%s", std::strerror(error));
     return error;
 }
 

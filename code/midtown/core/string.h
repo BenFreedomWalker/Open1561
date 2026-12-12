@@ -19,10 +19,13 @@
 #pragma once
 
 #include <cstdarg>
+#include <cctype>
+#include <cstdio>
 #include <cstring>
 
 #include "memory/stub.h"
 
+#ifdef _MSC_VER
 #define ARTS_TRUNCATE _TRUNCATE
 
 #define arts_sprintf sprintf_s
@@ -45,6 +48,182 @@
 #define arts_strupr _strupr_s
 
 #define arts_strtok strtok_s
+#else
+#    include <cerrno>
+#    include <strings.h>
+
+#    define ARTS_TRUNCATE (static_cast<usize>(-1))
+
+inline usize arts_strnlen(const char* string, usize maximum)
+{
+    usize length = 0;
+    while (length < maximum && string[length])
+        ++length;
+    return length;
+}
+
+template <usize N, typename... Args>
+inline int arts_sprintf(char (&buffer)[N], const char* format, Args... args)
+{
+    return std::snprintf(buffer, N, format, args...);
+}
+
+template <typename... Args>
+inline int arts_sprintf(char* buffer, usize capacity, const char* format, Args... args)
+{
+    return std::snprintf(buffer, capacity, format, args...);
+}
+
+template <usize N>
+inline int arts_vsprintf(char (&buffer)[N], const char* format, std::va_list args)
+{
+    return std::vsnprintf(buffer, N, format, args);
+}
+
+inline int arts_vsprintf(char* buffer, usize capacity, const char* format, std::va_list args)
+{
+    return std::vsnprintf(buffer, capacity, format, args);
+}
+
+template <usize N, typename... Args>
+inline int arts_snprintf(char (&buffer)[N], const char* format, Args... args)
+{
+    return std::snprintf(buffer, N, format, args...);
+}
+
+template <typename... Args>
+inline int arts_snprintf(char* buffer, usize capacity, const char* format, Args... args)
+{
+    return std::snprintf(buffer, capacity, format, args...);
+}
+
+template <usize N>
+inline int arts_vsnprintf(char (&buffer)[N], const char* format, std::va_list args)
+{
+    return std::vsnprintf(buffer, N, format, args);
+}
+
+template <typename... Args>
+inline int arts_vsnprintf(char* buffer, usize capacity, const char* format, std::va_list args)
+{
+    return std::vsnprintf(buffer, capacity, format, args);
+}
+
+inline int arts_vsscanf(const char* buffer, const char* format, std::va_list args)
+{
+    return std::vsscanf(buffer, format, args);
+}
+
+template <usize N>
+inline int arts_strcpy(char (&destination)[N], const char* source)
+{
+    if (!source)
+    {
+        destination[0] = '\0';
+        return EINVAL;
+    }
+
+    const usize length = std::strlen(source);
+    const usize copied = std::min(length, N - 1);
+    std::memcpy(destination, source, copied);
+    destination[copied] = '\0';
+    return (copied == length) ? 0 : ERANGE;
+}
+
+inline int arts_strcpy(char* destination, usize capacity, const char* source)
+{
+    if (!destination || capacity == 0 || !source)
+    {
+        if (destination && capacity)
+            destination[0] = '\0';
+        return EINVAL;
+    }
+
+    const usize length = std::strlen(source);
+    const usize copied = std::min(length, capacity - 1);
+    std::memcpy(destination, source, copied);
+    destination[copied] = '\0';
+    return (copied == length) ? 0 : ERANGE;
+}
+
+template <usize N>
+inline int arts_strncpy(char (&destination)[N], const char* source, usize count)
+{
+    if (!source)
+    {
+        destination[0] = '\0';
+        return EINVAL;
+    }
+
+    const usize length = std::strlen(source);
+    const usize copied = std::min({length, count, N - 1});
+    std::memcpy(destination, source, copied);
+    destination[copied] = '\0';
+    return (copied == length || count == ARTS_TRUNCATE) ? 0 : ERANGE;
+}
+
+template <usize N>
+inline int arts_strcat(char (&destination)[N], const char* source)
+{
+    const usize length = arts_strnlen(destination, N);
+    if (length == N || !source)
+        return EINVAL;
+
+    const usize copied = std::min(std::strlen(source), N - length - 1);
+    std::memcpy(destination + length, source, copied);
+    destination[length + copied] = '\0';
+    return source[copied] == '\0' ? 0 : ERANGE;
+}
+
+template <usize N>
+inline int arts_strncat(char (&destination)[N], const char* source, usize count)
+{
+    const usize length = arts_strnlen(destination, N);
+    if (length == N || !source)
+        return EINVAL;
+
+    const usize copied = std::min({std::strlen(source), count, N - length - 1});
+    std::memcpy(destination + length, source, copied);
+    destination[length + copied] = '\0';
+    return (copied == std::strlen(source) || count == ARTS_TRUNCATE) ? 0 : ERANGE;
+}
+
+inline int arts_stricmp(const char* lhs, const char* rhs)
+{
+    return strcasecmp(lhs, rhs);
+}
+
+inline int arts_strnicmp(const char* lhs, const char* rhs, usize count)
+{
+    return strncasecmp(lhs, rhs, count);
+}
+
+template <usize N>
+inline int arts_strupr(char (&buffer)[N])
+{
+    for (char& value : buffer)
+    {
+        if (!value)
+            break;
+        value = static_cast<char>(std::toupper(static_cast<unsigned char>(value)));
+    }
+    return 0;
+}
+
+inline char* arts_strtok(char* string, const char* delimiters, char** context)
+{
+    return strtok_r(string, delimiters, context);
+}
+
+inline int arts_sscanf(const char* buffer, const char* format, ...)
+{
+    std::va_list args;
+    va_start(args, format);
+    const int result = std::vsscanf(buffer, format, args);
+    va_end(args);
+    return result;
+}
+#endif
 
 // ?arts_strdup@@YAPADPBD@Z
 ARTS_EXPORT char* arts_strdup(const char* str); // StringDuplicate

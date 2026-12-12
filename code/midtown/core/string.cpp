@@ -18,7 +18,7 @@
 
 #include "string.h"
 
-#include <stdlib.h>
+#include <cstdlib>
 
 ARTS_NOINLINE char* arts_strdup(const char* str)
 {
@@ -39,12 +39,6 @@ ARTS_NOINLINE char* arts_strdup(const char* str)
 
 ConstString arts_getenv(const char* name)
 {
-    char* buffer;
-
-    if (_dupenv_s(&buffer, nullptr, name))
-        return nullptr;
-
-    ConstString result {buffer};
-    free(buffer);
-    return result;
+    const char* value = std::getenv(name);
+    return value ? ConstString {value} : ConstString {};
 }

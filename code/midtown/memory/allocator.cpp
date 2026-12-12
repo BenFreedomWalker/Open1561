@@ -22,7 +22,10 @@ define_dummy_symbol(memory_allocator);
 
 #include "stack.h"
 
-#include "core/minwin.h"
+#ifdef _MSC_VER
+#    include "core/minwin.h"
+#    include <intrin.h>
+#endif
 
 #ifndef STATIC_HEAP_SIZE
 #    define STATIC_HEAP_SIZE 0x10000
@@ -225,6 +228,7 @@ static inline void ARTS_FASTCALL HexDump16(char (&buffer)[65], const u8* data)
     {
         u8 v;
 
+#ifdef _MSC_VER
         __try
         {
             v = data[i];
@@ -233,6 +237,9 @@ static inline void ARTS_FASTCALL HexDump16(char (&buffer)[65], const u8* data)
         {
             v = 0;
         }
+#else
+        v = data[i];
+#endif
 
         const u32 j = (i * 3);
 
@@ -636,6 +643,7 @@ void asMemoryAllocator::SanityCheck() const
 
     bool is_invalid = false;
 
+#ifdef _MSC_VER
     __try
     {
         is_invalid = DoSanityCheck();
@@ -644,6 +652,9 @@ void asMemoryAllocator::SanityCheck() const
     {
         is_invalid = true;
     }
+#else
+    is_invalid = DoSanityCheck();
+#endif
 
     if (is_invalid)
     {
@@ -763,7 +774,11 @@ u32 asMemoryAllocator::GetBucketIndex(u32 size) noexcept
     }
 
     unsigned long index;
+#ifdef _MSC_VER
     _BitScanReverse(&index, size);
+#else
+    index = 31u - static_cast<unsigned long>(__builtin_clz(size));
+#endif
     return index + (SmallBucketCount - SmallBucketBits);
 }
 
@@ -904,7 +919,16 @@ asMemoryAllocator::FreeNode* asMemoryAllocator::FindFreeNode(usize size, usize a
     for (; i < ARTS_SIZE32(buckets_); ++i)
     {
         // Skip over buckets without any elements.
-        if (unsigned long index; _BitScanForward(&index, live_buckets_[i / 32] >> (i % 32)))
+        const u32 active = live_buckets_[i / 32] >> (i % 32);
+        unsigned long index = 0;
+#ifdef _MSC_VER
+        const bool has_active = _BitScanForward(&index, active) != 0;
+#else
+        const bool has_active = active != 0;
+        if (has_active)
+            index = static_cast<unsigned long>(__builtin_ctz(active));
+#endif
+        if (has_active)
         {
             i += index;
         }
