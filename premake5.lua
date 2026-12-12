@@ -23,8 +23,8 @@ local function read_file_line(file)
     return io.lines(file)()
 end
 
-MM1_GAME_DIRECTORY = _OPTIONS['MM1_GAME_DIRECTORY'] or read_file_line('GameDirectory.txt')
-MM1_COMMAND_LINE = _OPTIONS['MM1_COMMAND_LINE'] or read_file_line('CommandLine.txt')
+MM1_GAME_DIRECTORY = _OPTIONS["MM1_GAME_DIRECTORY"] or read_file_line("GameDirectory.txt")
+MM1_COMMAND_LINE = _OPTIONS["MM1_COMMAND_LINE"] or read_file_line("CommandLine.txt")
 
 workspace "Open1560"
     location "build"
@@ -35,7 +35,7 @@ workspace "Open1560"
     filter {}
 
     configurations { "Debug", "Release", "Final" }
-    platforms { "Win32" }
+    platforms { "Win32", "Linux32" }
 
     local build_number = os.getenv("GITHUB_RUN_NUMBER")
 
@@ -48,16 +48,14 @@ workspace "Open1560"
             build_string = build_string .. " / " .. build_commit
         end
 
-        defines { "CI_BUILD_STRING=\"" .. build_string .. "\"" }
+        defines { "CI_BUILD_STRING=\\\"" .. build_string .. "\\\"" }
     end
 
     multiprocessorcompile "On"
     editAndContinue "Off"
     symbols "On"
-    -- debugformat "c7"
     inlining "Auto"
     intrinsics "On"
-    staticruntime "On"
     incrementallink "Off"
 
     filter "kind:*App or SharedLib"
@@ -76,11 +74,19 @@ workspace "Open1560"
         functionlevellinking "On"
 
     filter "platforms:Win32"
+        system "windows"
         architecture "x86"
         vectorextensions "SSE2"
+        staticruntime "On"
 
-    -- filter "platforms:Win64"
-    --     architecture "x86_64"
+    filter "platforms:Linux32"
+        system "linux"
+        architecture "x86"
+        toolset "gcc"
+        vectorextensions "SSE2"
+        staticruntime "Off"
+        buildoptions { "-m32", "-msse2" }
+        linkoptions { "-m32" }
 
     filter "toolset:msc*"
         buildoptions { "/permissive-", "/utf-8", "/Oy-" }
@@ -89,7 +95,7 @@ workspace "Open1560"
         buildoptions { "/Zc:throwingNew" }
 
     filter {}
-
+    
 group "Third Party"
     include "vendor"
 
