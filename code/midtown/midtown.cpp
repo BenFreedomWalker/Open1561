@@ -779,7 +779,7 @@ static void ApplicationHelper(i32 argc, char** argv)
         if (ARGN("-test"))
         {
             /*static char test_ar_path[128];
-            arts_sprintf(test_ar_path, "c:\\mm\\shop\\build\\test%s.ar", arg + 5);
+            arts_sprintf(test_ar_path, "c:\\mm\\shop\\build\test%s.ar", arg + 5);
 
             argv[argc++] = "-path"_xconst;
             argv[argc++] = "."_xconst;
@@ -1085,7 +1085,7 @@ static char** GetCommandFileUTF8(int* pNumArgs)
 
     std::wmemcpy(wide_data, L"\\"\\" ", 3);
     MultiByteToWideChar(CP_UTF8, 0, file_data, (int) file_size, wide_data + 3, wide_size);
-    wide_data[wide_size + 3] = L'\\0';
+    wide_data[wide_size + 3] = L'\0';
     arts_free(file_data);
 
     char** result = GetCommandLineUTF8(wide_data, pNumArgs);
@@ -1121,7 +1121,7 @@ static char** GetCommandFileUTF8(int* pNumArgs)
         return nullptr;
     }
 
-    file_data[bytes_read] = '\\0';
+    file_data[bytes_read] = '\0';
     for (std::size_t i = 0; i < bytes_read; ++i)
     {
         const unsigned char c = static_cast<unsigned char>(file_data[i]);
@@ -1136,7 +1136,7 @@ static char** GetCommandFileUTF8(int* pNumArgs)
     command[1] = '"';
     command[2] = ' ';
     std::memcpy(command + 3, file_data, bytes_read);
-    command[bytes_read + 3] = '\\0';
+    command[bytes_read + 3] = '\0';
     arts_free(file_data);
 
     // Parse shell-like quoting without invoking a shell; backslashes only escape
@@ -1150,7 +1150,7 @@ static char** GetCommandFileUTF8(int* pNumArgs)
 
     while (*p)
     {
-        while (*p == ' ' || *p == '\\t')
+        while (*p == ' ' || *p == '\t')
             ++p;
         if (!*p)
             break;
@@ -1165,12 +1165,12 @@ static char** GetCommandFileUTF8(int* pNumArgs)
                 quoted = !quoted;
                 ++p;
             }
-            else if (*p == '\\\\' && quoted && (p[1] == '"' || p[1] == '\\\\'))
+            else if (*p == '\\' && quoted && (p[1] == '"' || p[1] == '\\'))
             {
                 *output++ = p[1];
                 p += 2;
             }
-            else if ((*p == ' ' || *p == '\\t') && !quoted)
+            else if ((*p == ' ' || *p == '\t') && !quoted)
             {
                 ++p;
                 break;
@@ -1181,7 +1181,7 @@ static char** GetCommandFileUTF8(int* pNumArgs)
             }
         }
 
-        *output++ = '\\0';
+        *output++ = '\0';
     }
 
     result[argc] = nullptr;
