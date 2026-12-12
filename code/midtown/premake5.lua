@@ -129,9 +129,6 @@ project "Open1560"
     filter "platforms:Win32"
         links { "DbgHelp", "Winmm" }
         linkoptions { "/SAFESEH:NO", path.join(os.getcwd(), "NoExports.exp") }
-        copyToGameDir ("%{cfg.buildtarget.directory}%{cfg.buildtarget.basename}.pdb")
-        copyToGameDir ("%{cfg.buildtarget.directory}%{cfg.buildtarget.basename}.map")
-        copyToGameDir (path.join(SDL3_DIR, "lib/x86/SDL3.dll"))
     filter {}
 
     copyToGameDir ("%{cfg.buildtarget.abspath}")
@@ -143,6 +140,14 @@ project "Open1560"
                 '{COPY} "' .. path .. '" "' .. MM1_GAME_DIRECTORY .. '"',
             }
         end
+
+        filter "platforms:Win32"
+            postbuildcommands {
+                '{COPY} "%{cfg.buildtarget.directory}%{cfg.buildtarget.basename}.pdb" "' .. MM1_GAME_DIRECTORY .. '"',
+                '{COPY} "%{cfg.buildtarget.directory}%{cfg.buildtarget.basename}.map" "' .. MM1_GAME_DIRECTORY .. '"',
+                '{COPY} "' .. path.join(SDL3_DIR, "lib/x86/SDL3.dll") .. '" "' .. MM1_GAME_DIRECTORY .. '"',
+            }
+        filter {}
 
         debugdir (MM1_GAME_DIRECTORY)
         debugargs { '-adir "' .. string.gsub(MM1_GAME_DIRECTORY, "\\", "/") .. '"' }
