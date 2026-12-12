@@ -29,7 +29,22 @@ define_dummy_symbol(pcwindis_dxsetup);
 #include "mmui/graphics.h"
 #include "setupdata.h"
 
-#include "core/minwin.h"
+#if defined(_WIN32)
+#    include "core/minwin.h"
+#else
+#    include <SDL3/SDL_messagebox.h>
+#    include <cstdlib>
+#endif
+
+static bool dxiShowMessage(const char* message, const char* title, bool confirm)
+{
+#if defined(_WIN32)
+    return MessageBoxA(NULL, message, title, confirm ? MB_OKCANCEL : MB_OK) == IDOK;
+#else
+    (void)confirm;
+    return SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message, nullptr) == 0;
+#endif
+}
 
 static mem::cmd_param PARAM_config {"config"};
 static mem::cmd_param PARAM_sw {"sw"};
@@ -54,10 +69,10 @@ void dxiConfig([[maybe_unused]] i32 argc, [[maybe_unused]] char** argv)
     {
         if (show_message)
         {
-            if (MessageBoxA(NULL, LOC_STR(MM_IDS_DETECTING_GPU), APPTITLE, MB_OKCANCEL) != IDOK)
+            if (!dxiShowMessage(LOC_STR(MM_IDS_DETECTING_GPU), APPTITLE, true))
             {
                 Errorf("User declined GPU detection");
-                ExitProcess(0);
+                #if defined(_WIN32)\n                #if defined(_WIN32)\n                ExitProcess(0);\n#else\n                std::exit(0);\n#endif\n#else\n                std::exit(0);\n#endif
             }
         }
 
@@ -71,7 +86,7 @@ void dxiConfig([[maybe_unused]] i32 argc, [[maybe_unused]] char** argv)
 
         if (dxiRendererCount == 0)
         {
-            MessageBoxA(NULL, LOC_STR(MM_IDS_NO_RENDERERS), APPTITLE, MB_OK);
+            dxiShowMessage(LOC_STR(MM_IDS_NO_RENDERERS), APPTITLE, false);
             ExitProcess(0);
         }
 
