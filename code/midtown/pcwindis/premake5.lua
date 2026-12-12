@@ -18,6 +18,8 @@ arts_component "pcwindis"
 
     filter "platforms:Linux32"
         files {
+            "dxinit.cpp",
+            "dxinit.h",
             "pcwindis.cpp",
             "pcwindis.h",
             "setupdata.cpp",
