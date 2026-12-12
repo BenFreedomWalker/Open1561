@@ -75,6 +75,7 @@ define_dummy_symbol(midtown);
 #    include <sched.h>
 #    include <sys/resource.h>
 #    include <unistd.h>
+#    include <glob.h>
 #endif
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
@@ -1247,6 +1248,7 @@ int main(int argc, char** argv)
 #ifdef ARTS_FINAL
     if (PARAM_clean_dir.get_or(true))
     {
+#if defined(_WIN32)
         DeleteFileA("last.rpl");
         DeleteFileA("crash.rpl");
         DeleteFileA("portals.s");
@@ -1262,6 +1264,19 @@ int main(int argc, char** argv)
 
             FindClose(find_handle);
         }
+#else
+        std::remove("last.rpl");
+        std::remove("crash.rpl");
+        std::remove("portals.s");
+
+        glob_t csv_files {};
+        if (glob("*.csv", 0, nullptr, &csv_files) == 0)
+        {
+            for (std::size_t i = 0; i < csv_files.gl_pathc; ++i)
+                std::remove(csv_files.gl_pathv[i]);
+        }
+        globfree(&csv_files);
+#endif
     }
 #endif
 
