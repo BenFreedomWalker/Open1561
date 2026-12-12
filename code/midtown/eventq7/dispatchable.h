@@ -22,7 +22,8 @@
     eventq7:dispatchable
 */
 
-#include "core/minwin.h"
+#if defined(_WIN32)
+#    include "core/minwin.h"
 
 class Dispatchable
 {
@@ -31,3 +32,4 @@ public:
 };
 
 check_size(Dispatchable, 0x4);
+#endif
