@@ -23,9 +23,7 @@ define_dummy_symbol(pcwindis_dxinit);
 #include "dxsetup.h"
 #include "setupdata.h"
 
-#if defined(_WIN32)
-#    include "sdldinput.h"
-#endif
+#include "sdldinput.h"
 
 #include "agi/pipeline.h"
 #include "agigl/glpipe.h"
@@ -38,13 +36,10 @@ i32 dxiFlags = DXI_FLAG_FULL_SCREEN | DXI_FLAG_DOUBLE_BUFFER;
 i32 dxiIcon = 0;
 
 HWND__* hwndMain = nullptr;
-#if defined(_WIN32)
 IDirectInputA* lpDI = nullptr;
-#endif
 
 SDL_Window* g_MainWindow = nullptr;
 
-#if defined(_WIN32)
 template <typename T>
 inline void SafeRelease(T*& ptr)
 {
@@ -59,32 +54,28 @@ static mem::cmd_param PARAM_sdljoy {"sdljoy"};
 
 void dxiDirectInputCreate()
 {
-    if (PARAM_sdljoy.get_or(true))
+    if (!PARAM_sdljoy.get_or(true))
+        return;
+
+    lpDI = Create_SDL_IDirectInput2A();
+
+    if (lpDI)
     {
-        lpDI = Create_SDL_IDirectInput2A();
+        bool has_devices = false;
 
-        if (lpDI)
+        const auto enum_callback = [](LPCDIDEVICEINSTANCEA, LPVOID pvRev) -> BOOL {
+            *static_cast<bool*>(pvRev) = true;
+            return DIENUM_CONTINUE;
+        };
+
+        if ((lpDI->EnumDevices(DIDEVTYPE_JOYSTICK, enum_callback, &has_devices, DIEDFL_ATTACHEDONLY) == DI_OK) &&
+            has_devices)
         {
-            // TODO: Add support for all SDL joysticks
-
-            bool has_devices = false;
-
-            const auto enum_callback = [](LPCDIDEVICEINSTANCEA, LPVOID pvRev) -> BOOL {
-                *static_cast<bool*>(pvRev) = true;
-
-                return DIENUM_CONTINUE;
-            };
-
-            if ((lpDI->EnumDevices(DIDEVTYPE_JOYSTICK, enum_callback, &has_devices, DIEDFL_ATTACHEDONLY) == DI_OK) &&
-                has_devices)
-            {
-                Displayf("Using SDL dinput wrapper");
-                return;
-            }
-
-            // No valid devices, fallback to dinput
-            lpDI->Release();
+            Displayf("Using SDL DirectInput compatibility backend");
+            return;
         }
+
+        SafeRelease(lpDI);
     }
 
 #if defined(_WIN32)
@@ -102,9 +93,10 @@ void dxiDirectInputCreate()
 
     if (err != 0)
         Quitf("DirectInputCreate failed, code %x", err);
+#else
+    Displayf("No SDL gamepad detected; joystick input is unavailable");
 #endif
 }
-#endif // defined(_WIN32)
 
 static mem::cmd_param PARAM_integrated {"integrated"};
 
@@ -156,9 +148,7 @@ void dxiInit(const char* title, i32 argc, char** argv)
 
     dxiWindowCreate(title, type);
 
-#if defined(_WIN32)
     dxiDirectInputCreate();
-#endif
 }
 
 void dxiScreenShot(char* file_name)
@@ -168,9 +158,7 @@ void dxiScreenShot(char* file_name)
 
 void dxiShutdown()
 {
-#if defined(_WIN32)
     SafeRelease(lpDI);
-#endif
 
     dxiWindowDestroy();
 }
