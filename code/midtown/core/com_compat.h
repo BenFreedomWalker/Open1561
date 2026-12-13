@@ -54,6 +54,8 @@ protected:
     virtual ~IUnknown() = default;
 };
 
+using LPUNKNOWN = IUnknown*;
+
 #define STDMETHODCALLTYPE
 #define STDMETHOD(method) virtual HRESULT STDMETHODCALLTYPE method
 #define STDMETHOD_(type, method) virtual type STDMETHODCALLTYPE method
