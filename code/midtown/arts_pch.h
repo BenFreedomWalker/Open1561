@@ -41,6 +41,10 @@
 #include "core/defines.h"
 #include "core/primitives.h"
 
+#if !defined(_WIN32)
+#    include "core/com_compat.h"
+#endif
+
 #include "core/assert.h"
 #include "core/container.h"
 #include "core/noncopyable.h"
