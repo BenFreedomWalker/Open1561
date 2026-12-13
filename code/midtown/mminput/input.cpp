@@ -26,6 +26,7 @@ define_dummy_symbol(mminput_input);
 
 #include "io.h"
 #include "joyman.h"
+#include "joystick.h"
 
 enum
 {
@@ -88,7 +89,15 @@ void mmInput::Flush()
 
 b32 mmInput::GamepadConnected()
 {
-    // TODO: Decide type of connected joystick (mmJoystick::DevInfo::dwDevType)
+#if !defined(_WIN32)
+    for (i32 i = 0; Joy && i < Joy->NumSticks; ++i)
+    {
+        const DWORD type = Joy->Sticks[i].DevInfo.dwDevType;
+        if (GET_DIDEVICE_TYPE(type) == DIDEVTYPE_JOYSTICK &&
+            GET_DIDEVICE_SUBTYPE(type) == DIDEVTYPEJOYSTICK_GAMEPAD)
+            return true;
+    }
+#endif
     return false;
 }
 
@@ -110,13 +119,30 @@ f32 mmInput::GetBrakesVal()
 
 b32 mmInput::JoystickConnected()
 {
-    // TODO: Decide type of connected joystick (mmJoystick::DevInfo::dwDevType)
+#if !defined(_WIN32)
+    for (i32 i = 0; Joy && i < Joy->NumSticks; ++i)
+    {
+        const DWORD type = Joy->Sticks[i].DevInfo.dwDevType;
+        if (GET_DIDEVICE_TYPE(type) == DIDEVTYPE_JOYSTICK &&
+            GET_DIDEVICE_SUBTYPE(type) != DIDEVTYPEJOYSTICK_GAMEPAD &&
+            GET_DIDEVICE_SUBTYPE(type) != DIDEVTYPEJOYSTICK_WHEEL)
+            return true;
+    }
+#endif
     return false;
 }
 
 b32 mmInput::WheelConnected()
 {
-    // TODO: Decide type of connected joystick (mmJoystick::DevInfo::dwDevType)
+#if !defined(_WIN32)
+    for (i32 i = 0; Joy && i < Joy->NumSticks; ++i)
+    {
+        const DWORD type = Joy->Sticks[i].DevInfo.dwDevType;
+        if (GET_DIDEVICE_TYPE(type) == DIDEVTYPE_JOYSTICK &&
+            GET_DIDEVICE_SUBTYPE(type) == DIDEVTYPEJOYSTICK_WHEEL)
+            return true;
+    }
+#endif
     return false;
 }
 
