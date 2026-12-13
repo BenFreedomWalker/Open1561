@@ -50,8 +50,6 @@ public:
     virtual HRESULT QueryInterface(REFIID riid, LPVOID* object) = 0;
     virtual ULONG AddRef() = 0;
     virtual ULONG Release() = 0;
-protected:
-    virtual ~IUnknown() = default;
 };
 
 using LPUNKNOWN = IUnknown*;
