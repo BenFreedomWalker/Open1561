@@ -23,7 +23,9 @@ define_dummy_symbol(pcwindis_dxinit);
 #include "dxsetup.h"
 #include "setupdata.h"
 
-#include "sdldinput.h"
+#if !defined(_WIN32)
+#    include "sdldinput.h"
+#endif
 
 #include "agi/pipeline.h"
 #include "agigl/glpipe.h"
@@ -50,10 +52,13 @@ inline void SafeRelease(T*& ptr)
     }
 }
 
+#if !defined(_WIN32)
 static mem::cmd_param PARAM_sdljoy {"sdljoy"};
+#endif
 
 void dxiDirectInputCreate()
 {
+#if !defined(_WIN32)
     if (!PARAM_sdljoy.get_or(true))
         return;
 
@@ -78,7 +83,8 @@ void dxiDirectInputCreate()
         SafeRelease(lpDI);
     }
 
-#if defined(_WIN32)
+    Displayf("No SDL gamepad detected; joystick input is unavailable");
+#else
 #    if DIRECTINPUT_VERSION != 0x0500
 #        error Unsupported
 #    endif
@@ -93,8 +99,6 @@ void dxiDirectInputCreate()
 
     if (err != 0)
         Quitf("DirectInputCreate failed, code %x", err);
-#else
-    Displayf("No SDL gamepad detected; joystick input is unavailable");
 #endif
 }
 
